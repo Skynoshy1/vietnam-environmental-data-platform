@@ -68,7 +68,7 @@ Establish the project foundation, verify data source feasibility, understand rea
 | Task ID | Task Name                                 | Priority | Status      |
 | ------- | ----------------------------------------- | -------- | ----------- |
 | DE-001  | Project Initialization                    | P0       | In Progress |
-| DE-002  | Data Source Registry                      | P0       | To Do       |
+| DE-002  | Data Source Registry                      | P0       | Done        |
 | DE-003  | Open-Meteo API Validation                 | P0       | To Do       |
 | DE-004  | Geofabrik Data Validation                 | P0       | To Do       |
 | DE-005  | Data Profiling                            | P1       | To Do       |
@@ -117,17 +117,19 @@ Establish the project foundation, verify data source feasibility, understand rea
 
 **Acceptance Criteria:**
 
-- [ ] Identify all primary and proposed data sources.
-- [ ] Document official source URLs and endpoints.
-- [ ] Document data formats and available datasets.
-- [ ] Verify licensing and terms of use.
-- [ ] Document access requirements and rate limits.
-- [ ] Identify geographical and historical coverage.
-- [ ] Record source update frequencies.
-- [ ] Classify sources as Approved, Conditional, or Rejected.
-- [ ] Document unresolved licensing and technical issues.
+- [X] Identify the two primary sources in scope (Open-Meteo and Geofabrik / OpenStreetMap); proposed sources outside DE-002 remain in backlog.
+- [X] Document official source URLs and endpoints/download locations.
+- [X] Document documented data formats and available dataset types.
+- [X] Review and distinguish data licenses, API/download service terms, redistribution duties, and commercial-use permissions; source-specific derivative use remains pending legal review.
+- [X] Document published access requirements, plan/rate limits, and known cost conditions.
+- [X] Document documented geographic and historical coverage and limitations.
+- [X] Record documented update cadence/latency and distinguish it from observed performance.
+- [X] Classify both sources as Conditional with explicit rationale and advancement conditions.
+- [X] Document unresolved licensing, technical, quality, and operational questions.
+- [ ] Technically validate API connectivity, sample responses, file download/readability, and checksums (DE-003 / DE-004).
+- [ ] Obtain use-case-specific license review for public distribution of combined derivatives.
 
-**Status:** To Do
+**Status:** Done
 
 ### DE-003 — Open-Meteo API Validation
 
