@@ -67,7 +67,7 @@ Establish the project foundation, verify data source feasibility, understand rea
 
 | Task ID | Task Name                                 | Priority | Status      |
 | ------- | ----------------------------------------- | -------- | ----------- |
-| DE-001  | Project Initialization                    | P0       | In Progress |
+| DE-001  | Project Initialization                    | P0       | Done        |
 | DE-002  | Data Source Registry                      | P0       | Done        |
 | DE-003  | Open-Meteo API Validation                 | P0       | To Do       |
 | DE-004  | Geofabrik Data Validation                 | P0       | To Do       |
@@ -102,12 +102,12 @@ Establish the project foundation, verify data source feasibility, understand rea
 - [X] Initial directory structure established.
 - [X] Project Baseline stored in the documentation directory.
 - [X] README contains the project overview and scope.
-- [ ] Project Backlog created and reviewed.
+- [X] Project Backlog created and reviewed against the Project Baseline and README.
 - [X] Local datasets and secrets excluded through `.gitignore`.
 - [X] Initial commit pushed successfully.
-- [ ] Latest documentation changes committed and pushed.
+- [X] Latest documentation changes committed and pushed.
 
-**Status:** In Progress
+**Status:** Done
 
 ### DE-002 — Data Source Registry
 
