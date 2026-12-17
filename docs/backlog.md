@@ -1,0 +1,372 @@
+# Project Backlog
+
+**Project:** Vietnam Environmental & Geospatial Data Platform
+**Version:** 1.0
+**Current Sprint:** Sprint 0
+**Project Owner:** Data Engineer
+**Reference:** [Project Baseline v1.0](project-baseline-v1.0.pdf)
+
+---
+
+## 1. Backlog Management Rules
+
+- Every task must have a unique identifier.
+- Every task must align with the approved project scope.
+- Tasks must have clearly defined deliverables and acceptance criteria.
+- A task cannot be marked as Done without verification.
+- Blockers and technical decisions must be documented.
+- Scope changes must be reviewed before implementation.
+- The next sprint cannot begin until the current sprint has passed its acceptance review.
+
+## 2. Task Status Definitions
+
+| Status      | Description                                           |
+| ----------- | ----------------------------------------------------- |
+| To Do       | Task has not started                                  |
+| In Progress | Task is currently being implemented                   |
+| In Review   | Implementation is complete and awaiting verification  |
+| Blocked     | Task cannot proceed due to an unresolved dependency   |
+| Done        | All acceptance criteria have been satisfied           |
+| Deferred    | Task has been postponed with documented justification |
+
+## 3. Priority Definitions
+
+| Priority       | Description                                |
+| -------------- | ------------------------------------------ |
+| P0 — Critical | Required to proceed with the project       |
+| P1 — High     | Essential to the current sprint            |
+| P2 — Medium   | Important but not immediately blocking     |
+| P3 — Low      | Optional improvement or future enhancement |
+
+## 4. Sprint Roadmap
+
+| Sprint   | Objective                                  | Status           |
+| -------- | ------------------------------------------ | ---------------- |
+| Sprint 0 | Project Planning & Data Discovery          | In Progress      |
+| Sprint 1 | Data Ingestion                             | Planned          |
+| Sprint 2 | ETL Pipeline                               | Planned          |
+| Sprint 3 | ELT Pipeline                               | Planned          |
+| Sprint 4 | Data Integration & Warehouse               | Planned          |
+| Sprint 5 | Incremental Processing                     | Planned          |
+| Sprint 6 | Orchestration & Automation                 | Planned          |
+| Sprint 7 | Data Quality & Observability               | Planned          |
+| Sprint 8 | Production Readiness & Incident Management | Planned          |
+| Sprint 9 | Data Analytics                             | Future Extension |
+
+---
+
+## 5. Sprint 0 — Project Planning & Data Discovery
+
+### Sprint Goal
+
+Establish the project foundation, verify data source feasibility, understand real-world data structures, and define technical and data quality requirements before developing production data pipelines.
+
+**Estimated Duration:** 3–5 working days
+
+### Sprint Backlog
+
+| Task ID | Task Name                                 | Priority | Status      |
+| ------- | ----------------------------------------- | -------- | ----------- |
+| DE-001  | Project Initialization                    | P0       | In Progress |
+| DE-002  | Data Source Registry                      | P0       | To Do       |
+| DE-003  | Open-Meteo API Validation                 | P0       | To Do       |
+| DE-004  | Geofabrik Data Validation                 | P0       | To Do       |
+| DE-005  | Data Profiling                            | P1       | To Do       |
+| DE-006  | Data Collection Scope & Frequency         | P1       | To Do       |
+| DE-007  | Spatial & Temporal Integration Validation | P1       | To Do       |
+| DE-008  | Resource & Cost Assessment                | P1       | To Do       |
+| DE-009  | Data Contracts & Architecture             | P0       | To Do       |
+| DE-010  | Sprint 0 Technical Review                 | P0       | To Do       |
+
+---
+
+## 6. Detailed Task Specifications
+
+### DE-001 — Project Initialization
+
+**Objective:** Establish a structured and version-controlled project workspace.
+
+**Deliverables:**
+
+- GitHub repository.
+- Initial repository structure.
+- Project README.
+- Project Baseline.
+- Project Backlog.
+- Git exclusion rules.
+
+**Acceptance Criteria:**
+
+- [X] GitHub repository created.
+- [X] Repository cloned successfully.
+- [X] Initial directory structure established.
+- [X] Project Baseline stored in the documentation directory.
+- [X] README contains the project overview and scope.
+- [ ] Project Backlog created and reviewed.
+- [X] Local datasets and secrets excluded through `.gitignore`.
+- [X] Initial commit pushed successfully.
+- [ ] Latest documentation changes committed and pushed.
+
+**Status:** In Progress
+
+### DE-002 — Data Source Registry
+
+**Objective:** Establish a centralized registry of authorized data sources.
+
+**Deliverable:** `docs/data-source-registry.md`
+
+**Acceptance Criteria:**
+
+- [ ] Identify all primary and proposed data sources.
+- [ ] Document official source URLs and endpoints.
+- [ ] Document data formats and available datasets.
+- [ ] Verify licensing and terms of use.
+- [ ] Document access requirements and rate limits.
+- [ ] Identify geographical and historical coverage.
+- [ ] Record source update frequencies.
+- [ ] Classify sources as Approved, Conditional, or Rejected.
+- [ ] Document unresolved licensing and technical issues.
+
+**Status:** To Do
+
+### DE-003 — Open-Meteo API Validation
+
+**Objective:** Verify that real weather data can be successfully retrieved.
+
+**Deliverables:**
+
+- API validation script.
+- Raw JSON sample.
+- API validation report.
+
+**Acceptance Criteria:**
+
+- [ ] Successfully connect to the official API.
+- [ ] Retrieve sample weather data for selected Vietnamese locations.
+- [ ] Retrieve sample historical weather data.
+- [ ] Preserve the original API response.
+- [ ] Record request parameters and extraction timestamps.
+- [ ] Verify response structure, units, and timezone information.
+- [ ] Test basic timeout and error handling.
+- [ ] Document API limitations.
+
+**Status:** To Do
+
+### DE-004 — Geofabrik Data Validation
+
+**Objective:** Verify the accessibility and integrity of Vietnamese geospatial datasets.
+
+**Deliverables:**
+
+- Raw geospatial data sample.
+- File integrity validation results.
+- Geospatial source validation report.
+
+**Acceptance Criteria:**
+
+- [ ] Identify a suitable Vietnam dataset.
+- [ ] Download the selected dataset from the official source.
+- [ ] Record file metadata and source URL.
+- [ ] Verify file integrity using a published checksum where available.
+- [ ] Confirm that the dataset can be opened and inspected.
+- [ ] Identify geometry types and coordinate reference systems.
+- [ ] Inspect available geographical attributes.
+- [ ] Document data coverage and limitations.
+
+**Status:** To Do
+
+### DE-005 — Data Profiling
+
+**Objective:** Understand the structure, characteristics, and quality of real-world source data.
+
+**Deliverable:** `docs/data-profiling-report.md`
+
+**Acceptance Criteria:**
+
+- [ ] Identify dataset schemas and data types.
+- [ ] Calculate record counts.
+- [ ] Identify missing and invalid values.
+- [ ] Identify potential duplicate records.
+- [ ] Inspect numerical ranges and distributions.
+- [ ] Identify measurement units.
+- [ ] Identify candidate primary and natural keys.
+- [ ] Identify timestamp and geographical inconsistencies.
+- [ ] Document potential data quality issues.
+
+**Status:** To Do
+
+### DE-006 — Data Collection Scope & Frequency
+
+**Objective:** Define a manageable and justified data collection strategy.
+
+**Deliverable:** `docs/data-collection-plan.md`
+
+**Acceptance Criteria:**
+
+- [ ] Confirm initial geographical coverage.
+- [ ] Define weather sampling locations.
+- [ ] Select required weather variables.
+- [ ] Select required geospatial features.
+- [ ] Define the initial historical data period.
+- [ ] Define collection and synchronization frequencies.
+- [ ] Estimate expected data volume.
+- [ ] Verify compliance with source rate limits.
+- [ ] Justify collection decisions based on project requirements.
+
+**Status:** To Do
+
+### DE-007 — Spatial & Temporal Integration Validation
+
+**Objective:** Verify that environmental and geospatial datasets can be meaningfully integrated.
+
+**Deliverables:**
+
+- Integration proof of concept.
+- Spatial and temporal validation report.
+
+**Acceptance Criteria:**
+
+- [ ] Identify spatial integration keys.
+- [ ] Identify temporal integration keys.
+- [ ] Define dataset grain.
+- [ ] Validate coordinate reference systems.
+- [ ] Define timezone normalization rules.
+- [ ] Perform a sample spatial join.
+- [ ] Inspect unmatched and ambiguous records.
+- [ ] Check for unintended record duplication.
+- [ ] Document integration limitations.
+
+**Status:** To Do
+
+### DE-008 — Resource & Cost Assessment
+
+**Objective:** Evaluate the resources required to develop and operate the initial platform.
+
+**Deliverable:** `docs/resource-assessment.md`
+
+**Acceptance Criteria:**
+
+- [ ] Document available development hardware.
+- [ ] Estimate raw data storage requirements.
+- [ ] Estimate processed data storage requirements.
+- [ ] Measure sample processing time.
+- [ ] Measure approximate CPU and memory consumption.
+- [ ] Assess local database requirements.
+- [ ] Estimate data source and infrastructure costs.
+- [ ] Identify potential resource bottlenecks.
+
+**Status:** To Do
+
+### DE-009 — Data Contracts & Architecture
+
+**Objective:** Establish agreed technical and data quality standards before pipeline implementation.
+
+**Deliverables:**
+
+- Data contracts.
+- Data dictionary.
+- Initial architecture diagram.
+- Data quality specification.
+
+**Acceptance Criteria:**
+
+- [ ] Define expected source and target schemas.
+- [ ] Define required and optional fields.
+- [ ] Define measurement unit standards.
+- [ ] Define timestamp and coordinate standards.
+- [ ] Define uniqueness and completeness requirements.
+- [ ] Define invalid record handling rules.
+- [ ] Define raw data preservation requirements.
+- [ ] Define data lineage and metadata requirements.
+- [ ] Identify ETL and ELT responsibilities.
+- [ ] Review and approve the initial architecture.
+
+**Status:** To Do
+
+### DE-010 — Sprint 0 Technical Review
+
+**Objective:** Confirm that the project is technically ready to enter the implementation phase.
+
+**Deliverable:** `docs/sprint-0-review.md`
+
+**Acceptance Criteria:**
+
+- [ ] Review all Sprint 0 deliverables.
+- [ ] Verify acceptance criteria for each completed task.
+- [ ] Confirm accessibility of primary data sources.
+- [ ] Confirm licensing and usage requirements.
+- [ ] Review identified risks and blockers.
+- [ ] Review project scope and technical decisions.
+- [ ] Resolve critical outstanding issues.
+- [ ] Confirm Sprint 1 readiness.
+- [ ] Approve the Sprint 0 completion decision.
+
+**Status:** To Do
+
+---
+
+## 7. Future Sprint Backlog
+
+Detailed tasks will be defined during the planning stage of each sprint.
+
+| Sprint   | Planned Deliverables                                                            |
+| -------- | ------------------------------------------------------------------------------- |
+| Sprint 1 | Source connectors, raw storage, ingestion metadata, integrity checks            |
+| Sprint 2 | ETL pipeline, transformation rules, quarantine mechanism                        |
+| Sprint 3 | ELT pipeline, raw database, dbt models, SQL transformations                     |
+| Sprint 4 | Integrated warehouse, fact tables, dimension tables, data marts                 |
+| Sprint 5 | Incremental loading, idempotency, backfill, data versioning                     |
+| Sprint 6 | Airflow workflows, scheduling, dependencies, retry policies                     |
+| Sprint 7 | Data quality tests, monitoring dashboards, alerts, observability                |
+| Sprint 8 | Incident simulations, recovery procedures, deployment, performance optimization |
+| Sprint 9 | Exploratory analysis, analytical metrics, visualizations, business intelligence |
+
+---
+
+## 8. Risk and Blocker Log
+
+| ID     | Description                                                   | Related Task | Status | Resolution                               |
+| ------ | ------------------------------------------------------------- | ------------ | ------ | ---------------------------------------- |
+| BL-001 | Open-Meteo API connectivity has not been technically verified | DE-003       | Open   | Execute API validation                   |
+| BL-002 | Geofabrik file integrity and usability have not been tested   | DE-004       | Open   | Download and inspect sample data         |
+| BL-003 | Final data collection scope has not been approved             | DE-006       | Open   | Review profiling and resource assessment |
+| BL-004 | Spatial and temporal integration feasibility remains untested | DE-007       | Open   | Perform integration proof of concept     |
+
+## 9. Technical Decision Log
+
+| ID      | Decision                                                     | Status   |
+| ------- | ------------------------------------------------------------ | -------- |
+| ADR-001 | Limit project geographical scope to Vietnam                  | Approved |
+| ADR-002 | Prioritize Data Engineering before Data Analytics            | Approved |
+| ADR-003 | Preserve original raw data                                   | Approved |
+| ADR-004 | Select Open-Meteo and Geofabrik as initial candidate sources | Proposed |
+| ADR-005 | Use PostgreSQL and PostGIS as the initial database stack     | Proposed |
+| ADR-006 | Begin with local development before cloud deployment         | Proposed |
+
+## 10. Definition of Done
+
+A task is considered Done only when:
+
+- [ ] All required deliverables have been produced.
+- [ ] All mandatory acceptance criteria have been satisfied.
+- [ ] Implementation results have been independently verified.
+- [ ] Relevant tests have passed.
+- [ ] Documentation has been updated.
+- [ ] Known limitations have been recorded.
+- [ ] No unresolved critical blocker remains.
+- [ ] Relevant changes have been committed to version control.
+- [ ] The task has passed technical review.
+
+## 11. Change Log
+
+| Version | Description                                              |
+| ------- | -------------------------------------------------------- |
+| 1.0     | Initial project backlog and Sprint 0 task specifications |
+
+---
+
+**Current Sprint:** Sprint 0
+
+**Current Task:** DE-001 — Project Initialization
+
+**Next Task:** DE-002 — Data Source Registry
