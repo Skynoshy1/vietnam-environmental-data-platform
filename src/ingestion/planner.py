@@ -27,7 +27,11 @@ def hourly_positions(start: date, end_inclusive: date) -> int:
 
 def plan_phase(config: dict[str, Any], phase: str) -> list[RequestPlan]:
     locations = {item["location_id"]: item for item in config["locations"]}
-    if phase == "historical_backfill":
+    if phase == "monthly_pilot":
+        cfg = config["phases"][phase]
+        selected = cfg["locations"]
+        periods = [(date.fromisoformat(cfg["start"]), date.fromisoformat(cfg["end"]))]
+    elif phase == "historical_backfill":
         first = date.fromisoformat(config["date_range"]["start"])
         last = date.fromisoformat(config["date_range"]["end"])
         selected = config["phases"][phase]["locations"]
@@ -53,7 +57,7 @@ def plan_phase(config: dict[str, Any], phase: str) -> list[RequestPlan]:
     for location_id in selected:
         location = locations[location_id]
         for start, end in periods:
-            if phase == "historical_backfill":
+            if phase in {"historical_backfill", "monthly_pilot"}:
                 partition = f"{location_id}-{start:%Y-%m}"
             else:
                 partition = f"{location_id}-{start:%Y%m%d}-{end:%Y%m%d}"

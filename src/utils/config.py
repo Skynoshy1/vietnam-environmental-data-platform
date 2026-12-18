@@ -142,8 +142,8 @@ def load_project_config(path: str | Path) -> dict[str, Any]:
     if quality.get("spatial_threshold_status") != "pending_evidence" or quality.get("max_spatial_distance_km") is not None:
         raise ConfigurationError("no evidence-backed spatial threshold is approved; keep it pending")
     phase = cfg["phases"]
-    if set(phase) != {"smoke_test", "multi_location_test", "historical_backfill"}:
-        raise ConfigurationError("phases must define smoke_test, multi_location_test, historical_backfill")
+    if set(phase) != {"smoke_test", "monthly_pilot", "multi_location_test", "historical_backfill"}:
+        raise ConfigurationError("phases must define smoke_test, monthly_pilot, multi_location_test, historical_backfill")
     for name in ("smoke_test", "multi_location_test"):
         if set(phase[name]) != {"locations", "start", "days", "expected_records"} or int(phase[name]["days"]) <= 0:
             raise ConfigurationError(f"invalid {name} phase configuration")
@@ -158,6 +158,17 @@ def load_project_config(path: str | Path) -> dict[str, Any]:
         expected_records = int(phase[name]["days"]) * 24 * len(phase[name]["locations"])
         if phase[name]["expected_records"] != expected_records:
             raise ConfigurationError(f"{name} expected_records must equal days × locations × 24")
+    pilot = phase["monthly_pilot"]
+    if set(pilot) != {"locations", "start", "end", "expected_records"}:
+        raise ConfigurationError("monthly_pilot must define locations, start, end and expected_records")
+    try:
+        pilot_start, pilot_end = date.fromisoformat(pilot["start"]), date.fromisoformat(pilot["end"])
+    except (TypeError, ValueError) as exc:
+        raise ConfigurationError("monthly_pilot requires ISO start and end dates") from exc
+    if pilot_start != date(2025, 1, 1) or pilot_end != date(2025, 1, 31) or pilot["locations"] != ["LOC-001"] or pilot["expected_records"] != 744:
+        raise ConfigurationError("monthly_pilot must remain exactly LOC-001 / January 2025 / 744 hourly timestamps")
+    if pilot_start < start or pilot_end > end:
+        raise ConfigurationError("monthly_pilot dates must stay inside the approved date range")
     if set(phase["historical_backfill"]) != {"partition", "locations"} or phase["historical_backfill"]["partition"] != "monthly":
         raise ConfigurationError("historical_backfill must use monthly partitioning")
     historical_locations = phase["historical_backfill"]["locations"]

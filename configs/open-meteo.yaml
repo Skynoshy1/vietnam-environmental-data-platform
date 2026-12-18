@@ -38,6 +38,7 @@ date_range:
   end: "2025-12-31"
 phases:
   smoke_test: {locations: [LOC-001], start: "2025-01-01", days: 7, expected_records: 168}
+  monthly_pilot: {locations: [LOC-001], start: "2025-01-01", end: "2025-01-31", expected_records: 744}
   multi_location_test: {locations: [LOC-001, LOC-002, LOC-003], start: "2025-01-01", days: 30, expected_records: 2160}
   historical_backfill: {partition: monthly, locations: [LOC-001, LOC-002, LOC-003]}
 storage:
@@ -55,5 +56,5 @@ quality:
   spatial_threshold_status: pending_evidence
 
 scope_approval:
-  approval_id: DE003-APPROVED-SCOPE-2025-V1
-  approved_scope_sha256: 6317addfddf118370c6fa676e504b15495ac883350fc572ab23a563759894920
+  approval_id: DE003-APPROVED-SCOPE-2025-V2
+  approved_scope_sha256: 5f4094a389017ea4b9f5ca650dd5fb87ef1543e060499c6ed667bc81330643fc

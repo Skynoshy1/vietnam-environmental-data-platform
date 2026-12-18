@@ -21,14 +21,14 @@ def _success_client():
     )))
 
 
-def _run_live(tmp_path: Path, client, *, storage_class=LocalRawStorage):
+def _run_live(tmp_path: Path, client, *, storage_class=LocalRawStorage, phase="smoke_test", extra_args=None):
     def client_factory(endpoint, retry, max_response_bytes, *, error_catalog):
         assert endpoint == "https://archive-api.open-meteo.com/v1/archive"
         assert max_response_bytes > 0
         return client
 
     return main(
-        ["--execute-live", "--phase", "smoke_test"],
+        ["--execute-live", "--phase", phase, *(extra_args or [])],
         client_factory=client_factory,
         storage_factory=lambda _root: storage_class(tmp_path),
     )
@@ -176,6 +176,114 @@ def test_execute_live_and_dry_run_flags_cannot_be_combined():
     with pytest.raises(SystemExit) as exc:
         main(["--execute-live", "--dry-run", "--phase", "smoke_test"])
     assert exc.value.code == 2
+
+
+def test_monthly_pilot_dry_run_plans_one_partition_and_744_timestamps(capsys):
+    result = main(["--phase", "monthly_pilot"])
+    output = json.loads(capsys.readouterr().out)
+    assert result == 0
+    assert output["network_accessed"] is False
+    assert output["partition_count"] == 1
+    assert output["expected_records"] == 744
+    assert output["plans"][0]["location_id"] == "LOC-001"
+    assert output["plans"][0]["start_date"] == "2025-01-01"
+    assert output["plans"][0]["end_date"] == "2025-01-31"
+    assert output["plans"][0]["partition_id"] == "LOC-001-2025-01"
+
+
+def test_monthly_pilot_live_scope_guard_runs_before_client_creation(tmp_path: Path):
+    config_path = tmp_path / "changed.yaml"
+    config = yaml.safe_load((Path(__file__).resolve().parents[1] / "configs/open-meteo.yaml").read_text(encoding="utf-8"))
+    config["phases"]["monthly_pilot"]["locations"] = ["LOC-001", "LOC-002"]
+    config_path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("changed monthly scope must be rejected before client construction")
+
+    result = main(["--execute-live", "--phase", "monthly_pilot", "--config", str(config_path)], client_factory=forbidden, storage_factory=forbidden)
+    assert result == 2
+
+
+def test_monthly_pilot_rejects_modified_approved_project_config(tmp_path: Path):
+    from src.utils.config import approved_scope_fingerprint
+
+    config = yaml.safe_load((Path(__file__).resolve().parents[1] / "configs/open-meteo.yaml").read_text(encoding="utf-8"))
+    config["source"]["model"] = "era5_land"
+    config["scope_approval"]["approved_scope_sha256"] = approved_scope_fingerprint(config)
+    config_path = tmp_path / "different-approved-config.yaml"
+    config_path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("alternate config must be rejected before client construction")
+
+    result = main(["--execute-live", "--phase", "monthly_pilot", "--config", str(config_path)], client_factory=forbidden, storage_factory=forbidden)
+    assert result == 2
+
+
+def test_monthly_pilot_offline_full_acceptance_activates_only_with_gate(tmp_path: Path, capsys):
+    client = _success_client()
+    result = _run_live(tmp_path, client, phase="monthly_pilot")
+    output = json.loads(capsys.readouterr().out)
+    assert result == 0
+    assert len(client.calls) == 1
+    assert output["execution_status"] == "ACCEPTED"
+    assert output["partition_count"] == 1
+    assert output["expected_timestamps"] == 744
+    pid = "LOC-001-2025-01"
+    storage = LocalRawStorage(tmp_path)
+    assert storage.active_snapshot(pid)["state"] == "ACTIVE"
+    assert storage.load_checkpoint()["partitions"][pid]["quality_status"] == "PASS"
+
+
+def test_monthly_pilot_quarantines_malformed_payload_and_gate_rejects(tmp_path: Path, capsys):
+    def malformed(params, _):
+        payload = json.loads(_valid_payload(date.fromisoformat(params["start_date"]), date.fromisoformat(params["end_date"])))
+        payload["hourly"]["time"] = None
+        return _make_captured(json.dumps(payload).encode())
+
+    result = _run_live(tmp_path, _StubClient(malformed), phase="monthly_pilot")
+    output = json.loads(capsys.readouterr().out)
+    assert result == 1
+    assert output["execution_status"] == "REJECTED"
+    assert output["completion_gate"]["ready"] is False
+    pid = "LOC-001-2025-01"
+    storage = LocalRawStorage(tmp_path)
+    assert storage.active_snapshot(pid) is None
+    assert storage.get_active_pointer(pid) is None
+    assert storage.load_checkpoint()["partitions"][pid]["state"] == "QUARANTINED"
+
+
+def test_monthly_pilot_completion_gate_rejection_rolls_back_activation(tmp_path: Path, capsys):
+    class GateRejectingStorage(LocalRawStorage):
+        def get_active_pointer(self, logical_partition_id: str) -> str | None:
+            return "deliberately-mismatched-pointer"
+
+    result = _run_live(tmp_path, _success_client(), storage_class=GateRejectingStorage, phase="monthly_pilot")
+    output = json.loads(capsys.readouterr().out)
+    assert result == 1
+    assert output["completion_gate"]["ready"] is False
+    pid = "LOC-001-2025-01"
+    storage = GateRejectingStorage(tmp_path)
+    assert storage.active_snapshot(pid) is None
+    assert storage.load_checkpoint()["partitions"][pid]["state"] == "FAILED"
+
+
+def test_monthly_pilot_checkpoint_failure_rolls_back_activation(tmp_path: Path, capsys):
+    class CheckpointFailureStorage(LocalRawStorage):
+        def save_checkpoint(self, checkpoint):
+            if checkpoint.get("partitions") and all(item.get("state") == "COMPLETED" for item in checkpoint["partitions"].values()):
+                raise OSError("synthetic checkpoint failure")
+            return super().save_checkpoint(checkpoint)
+
+    result = _run_live(tmp_path, _success_client(), storage_class=CheckpointFailureStorage, phase="monthly_pilot")
+    output = capsys.readouterr().out
+    assert result == 1
+    assert '"execution_status": "REJECTED"' in output
+    pid = "LOC-001-2025-01"
+    storage = CheckpointFailureStorage(tmp_path)
+    assert storage.active_snapshot(pid) is None
+    assert storage.get_active_pointer(pid) is None
+    assert storage.load_checkpoint()["partitions"][pid]["state"] == "FAILED"
 
 
 @pytest.mark.parametrize("override", ["max_retries", "null_threshold", "disable_quality_rule", "error_severity"])

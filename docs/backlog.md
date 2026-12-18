@@ -152,7 +152,7 @@ Establish the project foundation, verify data source feasibility, understand rea
 - [ ] Test basic timeout and error handling.
 - [ ] Document API limitations.
 
-**Implementation Notes (Parts 1 and 2A):** Core configuration and components are implemented; Part 2A is In Review for independent technical review. Selected offline regression tests cover exact completion evidence, HTTP retry/deadline behavior, data quality/provenance, lifecycle selection, scope approval and synthetic integration. Remaining TC cases, live API validation and licensing review are pending. No live API calls or dataset downloads have been executed.
+**Implementation Notes (Parts 1–3):** Core configuration, validation and controlled runner are implemented. The authorized LOC-001 smoke run for 2025-01-01 through 2025-01-07 returned 168/168 unique hourly timestamps and the Completion Gate reported ACCEPTED. Batch `1860d815-c51c-4ace-9a3d-7064bacbe8a9` is recorded in the local ignored artifact store; the raw response is not committed. Its SHA-256, manifest, ACTIVE lifecycle, pointer and COMPLETED/PASS checkpoint were checked locally. Requested model was ERA5, but the response did not confirm a provider model. Requested coordinates (21.0285, 105.8542) resolved to (21.0, 105.75), approximately 11.27 km apart by Haversine; DQ-011's acceptance threshold remains pending evidence. A single-location January 2025 monthly pilot (one partition, 744 hourly timestamps) is prepared for offline review; it has not been run against the provider. Quota/workload validation, remaining technical acceptance and licensing review remain pending.
 
 **Status:** In Progress
 

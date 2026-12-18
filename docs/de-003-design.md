@@ -203,15 +203,15 @@ The approved prompt gives the AC ID ranges and category groups but not a separat
 
 ## 14. Operational Error Catalog and Residual Risk
 
-Residual limitations: the integration uses synthetic responses and injected clients; no provider behavior has been validated. The HTTP caller deadline is hard; timeout cleanup is requested asynchronously, and a blocked daemon worker may remain until the OS/network layer unwinds. Exact spatial acceptance threshold awaits evidence; filesystem changes across lifecycle, pointer, manifest and checkpoint files do not provide database ACID, but an activation journal supports rollback/recovery and the gate rejects inconsistent evidence. The 16 MiB cap and 900-second deadline are provisional. No live API call, provider response, external dataset checksum or provider behavior has been verified technically.
+Residual limitations: one authorized provider smoke response has been validated; monthly workload, quotas and broader provider behavior remain unverified. The HTTP caller deadline is hard; timeout cleanup is requested asynchronously, and a blocked daemon worker may remain until the OS/network layer unwinds. Exact spatial acceptance threshold awaits evidence; filesystem changes across lifecycle, pointer, manifest and checkpoint files do not provide database ACID, but an activation journal supports rollback/recovery and the gate rejects inconsistent evidence. The 16 MiB cap and 900-second deadline are provisional.
 
 ## 15. Part Gates and Pending Work
 
 - **Part 2A — In Review:** corrective actions and selected regression tests are recorded above and submitted for independent technical review. The full set of 28 TC scenarios remains pending; cases marked NOT EXECUTED are not claimed as passed.
-- **Part 3:** after explicit approval only, execute smoke, multi-location and 36-partition historical extraction; preserve response bytes, manifests and checkpoints.
+- **Part 3:** the authorized one-partition smoke test is recorded in Section 18. Monthly pilot, broader workload/quota validation and any additional extraction remain subject to independent review and explicit authorization; preserve response bytes, manifests and checkpoints in ignored local storage.
 - **Part 4:** reconcile dataset and produce validation report, license review evidence and technical gate recommendation.
 
-DE-003 remains **In Progress**, not Done. SRC-001 and SRC-002 remain **Conditional**. Live API validation, actual quotas, provider model identification, file/sample behavior, license interpretation for redistribution and full readiness remain pending.
+DE-003 remains **In Progress**, not Done. SRC-001 and SRC-002 remain **Conditional**. Monthly workload and actual quotas, provider-confirmed model identification, licensing review for redistribution and full readiness remain pending.
 
 
 ## Part 2B — Operational Hardening & Regression Evidence
@@ -264,9 +264,29 @@ Source commit: `15b5984a1b5eb96cf6cc3ab3f6ee41be636df786` (`origin/main`). The a
 
 The two findings identified during the initial run were corrected and their regression tests now pass. TC-018 remains synthetic acceptance coverage, not provider validation. No live API or external dataset was used.
 
-## 18. Part 3 Controlled Live Smoke Runner (Implemented, Not Executed)
+## 18. Part 3 Controlled Live Smoke Runner and Observed Result
 
-The CLI remains dry-run by default. Live execution requires both `--execute-live` and an explicit `--phase smoke_test`; the runner rejects other phases, a changed phase configuration, or a plan other than LOC-001 / Hanoi / 2025-01-01 through 2025-01-07 / 168 timestamps before constructing the HTTP client. It uses the configured Open-Meteo endpoint, existing retry policy, the tighter configured execution deadline, configured maximum response size, local raw storage, quality/provenance checks, persisted manifest/checkpoint, quarantine and the disk-backed Completion Gate. Output summarizes status and error IDs/codes without printing response bodies, request payloads or exception text. If the final gate rejects after activation, the committed activation journal is used to roll back lifecycle/pointer state and the checkpoint is marked FAILED.
+The CLI remains dry-run by default. Live execution requires both `--execute-live` and an explicit allowed phase; a changed configuration, an unapproved policy hash, or a plan outside its exact scope is rejected before constructing the HTTP client. The runner uses the configured Open-Meteo endpoint, existing retry policy, the tighter configured execution deadline, configured maximum response size, local raw storage, quality/provenance checks, persisted manifest/checkpoint, quarantine and the disk-backed Completion Gate. Output summarizes status and error IDs/codes without printing response bodies, request payloads or exception text. If the final gate rejects after activation, the committed activation journal is used to roll back lifecycle/pointer state and the checkpoint is marked FAILED.
+
+### 18.1 Authorized LOC-001 Smoke Result
+
+| Field | Observed result |
+|---|---|
+| Requested scope | LOC-001 / Hanoi, 2025-01-01 through 2025-01-07; one partition |
+| Timestamp coverage | 168 / 168 unique hourly timestamps |
+| Completion Gate | ACCEPTED |
+| Batch / partition | `1860d815-c51c-4ace-9a3d-7064bacbe8a9` / `LOC-001-20250101-20250107` |
+| Raw checksum | SHA-256 `cf25eb7be640ab3df60dbe3121dba01cec3ebf2d84835ed69886554187ca76d0`; locally recomputed and matched manifest |
+| Lifecycle / pointer | `ACTIVE`; pointer identifies the same batch |
+| Checkpoint | `COMPLETED` / quality `PASS` |
+| Model | Requested `ERA5`; provider-confirmed model was absent from the response |
+| Coordinates | Requested (21.0285, 105.8542); returned (21.0, 105.75) |
+
+The raw response remains in the local ignored data store and is not included in this branch. The batch metadata, checkpoint, lifecycle and pointer were inspected locally. The run's Completion Gate result is recorded from the authorized run output; no live request was made during this branch's implementation or testing.
+
+The requested-to-returned coordinate distance is approximately **11.27 km**, calculated with the Haversine great-circle formula:
+
+`d = 2 * R * asin(sqrt(sin(dlat/2)^2 + cos(lat1) * cos(lat2) * sin(dlon/2)^2))`, where `lat1`, `lon1`, `lat2` and `lon2` are radians, `dlat = lat2 - lat1`, `dlon = lon2 - lon1`, and `R = 6371.0088 km` (mean Earth radius). This is a descriptive discrepancy only. No evidence-backed business threshold is available, so DQ-011 remains `pending_evidence`; the distance is not declared a pass/fail criterion.
 
 After independent review and authorization, the exact command from the repository root is:
 
@@ -274,7 +294,7 @@ After independent review and authorization, the exact command from the repositor
 python scripts/validate_open_meteo.py --execute-live --phase smoke_test
 ```
 
-No live request was made while implementing or testing this runner. Part 3 technical acceptance, provider behavior, actual quota behavior and the source licensing review remain pending.
+No live request was made while implementing or testing this branch. Broader Part 3 technical acceptance, monthly provider behavior, actual quota behavior and source licensing review remain pending.
 
 ### Part 3 Review Finding Traceability (Offline Only)
 
@@ -284,3 +304,9 @@ No live request was made while implementing or testing this runner. Part 3 techn
 | Keep unexpected live exceptions out of console output while persisting safe error/checkpoint evidence and rolling back activation | `tests/test_de003_part3_runner.py::test_live_unexpected_exception_is_sanitized_and_persisted`; `test_checkpoint_write_failure_after_activation_rolls_back_snapshot` | Synthetic exception message includes a private URL/token marker; stdout/stderr contain neither marker nor traceback. Error type/status and OPEN incident are recorded; activation rollback is checked after checkpoint failure. No real network is used. |
 
 These tests exercise the runner with injected clients and local temporary storage only. Live auxiliary policy hashes are pinned to the canonical parsed contents of the reviewed repository files; changing those files intentionally requires code review and hash update before live execution can be enabled. Technical acceptance, live provider behavior, quota behavior and licensing review remain pending.
+
+## 20. Monthly Pilot Preparation (Offline Review Only)
+
+The approved configuration now defines `monthly_pilot` as exactly LOC-001 / Hanoi, 2025-01-01 through 2025-01-31, one monthly partition (`LOC-001-2025-01`) and 744 hourly timestamps. Its scope is included in the approved configuration fingerprint (`5f4094a389017ea4b9f5ca650dd5fb87ef1543e060499c6ed667bc81330643fc`). The CLI remains dry-run unless `--execute-live` is explicitly supplied; live mode allows only the already approved smoke test or this exact monthly pilot. Before client construction, all auxiliary policies must match their pinned canonical SHA-256 values: retry `e0422f3f89d4ec6bdab6f69ab18a6cc0e2807d3560428cb81203d85aa6eccc8c`, quality `1cf8e887ba1d6acea230368917c802022410ac01c2bb297190e6245558227565`, and error catalog `ddbf0faf2182534cb9dd5a31ab358745d120a0a0882aa7400e73b27f6305139c`.
+
+Offline regression evidence is in `tests/test_de003_part3_runner.py`: dry-run plans one partition and 744 timestamps; altered location scope and an alternate project config are rejected before client creation; synthetic 744-record data reaches an accepted gate; malformed data is quarantined and rejected; and gate/checkpoint failures roll back activation. These tests use only a fake client and temporary local storage. No January pilot request was made. The result above is a smoke test only and does not establish monthly quota or workload suitability. `SRC-001` remains Conditional; DE-003 remains In Progress. Technical quota/workload validation and licensing review remain pending, and DQ-011 stays `pending_evidence`.
