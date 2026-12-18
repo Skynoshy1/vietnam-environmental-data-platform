@@ -143,16 +143,16 @@ Establish the project foundation, verify data source feasibility, understand rea
 
 **Acceptance Criteria:**
 
-- [ ] Successfully connect to the official API.
+- [X] Successfully connect to the official API (verified by the accepted LOC-001 smoke and monthly-pilot runs).
 - [ ] Retrieve sample weather data for selected Vietnamese locations.
-- [ ] Retrieve sample historical weather data.
-- [ ] Preserve the original API response.
+- [X] Retrieve sample historical weather data (LOC-001 January 2025 monthly pilot).
+- [X] Preserve the original API response in local ignored storage; raw data is not committed.
 - [ ] Record request parameters and extraction timestamps.
-- [ ] Verify response structure, units, and timezone information.
-- [ ] Test basic timeout and error handling.
-- [ ] Document API limitations.
+- [X] Verify response structure, units, and timezone information (monthly-pilot quality PASS; request timezone UTC).
+- [X] Test basic timeout and error handling with the existing offline regression suite; provider-side failure behavior remains unverified.
+- [X] Document API limitations; quota/workload and licensing limitations remain open.
 
-**Implementation Notes (Parts 1–3):** Core configuration, validation and controlled runner are implemented. The authorized LOC-001 smoke run for 2025-01-01 through 2025-01-07 returned 168/168 unique hourly timestamps and the Completion Gate reported ACCEPTED. Batch `1860d815-c51c-4ace-9a3d-7064bacbe8a9` is recorded in the local ignored artifact store; the raw response is not committed. Its SHA-256, manifest, ACTIVE lifecycle, pointer and COMPLETED/PASS checkpoint were checked locally. Requested model was ERA5, but the response did not confirm a provider model. Requested coordinates (21.0285, 105.8542) resolved to (21.0, 105.75), approximately 11.27 km apart by Haversine; DQ-011's acceptance threshold remains pending evidence. A single-location January 2025 monthly pilot (one partition, 744 hourly timestamps) is prepared for offline review; it has not been run against the provider. Quota/workload validation, remaining technical acceptance and licensing review remain pending.
+**Implementation Notes (Parts 1–3):** Core configuration, validation and controlled runner are implemented. The authorized LOC-001 smoke run for 2025-01-01 through 2025-01-07 returned 168/168 unique hourly timestamps and the Completion Gate reported ACCEPTED (batch `1860d815-c51c-4ace-9a3d-7064bacbe8a9`; evidence details in `docs/de-003-design.md`). The user subsequently reported a live `monthly_pilot` run using `python scripts/validate_open_meteo.py --execute-live --phase monthly_pilot`: partition `LOC-001-2025-01`, Hanoi, 2025-01-01 through 2025-01-31, 744/744 timestamps, Completion Gate ACCEPTED, no missing/unexpected/duplicate/malformed records or blocking incidents, state/checkpoint COMPLETED, quality PASS, batch `c0dccc7a-142d-4929-9be7-5e8018ad028d`, one attempt, raw SHA-256 matching the manifest, ACTIVE lifecycle and matching pointer. Request timezone was UTC. ERA5 was requested; `provider_confirmed_model` was empty and does not confirm ERA5. Requested coordinates (21.0285, 105.8542) and returned grid coordinates (21.0, 105.75) differ by approximately 11.27 km by Haversine; DQ-011 remains pending decision/evidence. The raw response is not committed. One monthly partition does not confirm broader quota/workload suitability. Request-parameter/extraction-time evidence, multi-location coverage, remaining technical acceptance and licensing review remain pending.
 
 **Status:** In Progress
 

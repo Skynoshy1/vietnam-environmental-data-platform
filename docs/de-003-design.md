@@ -203,12 +203,12 @@ The approved prompt gives the AC ID ranges and category groups but not a separat
 
 ## 14. Operational Error Catalog and Residual Risk
 
-Residual limitations: one authorized provider smoke response has been validated; monthly workload, quotas and broader provider behavior remain unverified. The HTTP caller deadline is hard; timeout cleanup is requested asynchronously, and a blocked daemon worker may remain until the OS/network layer unwinds. Exact spatial acceptance threshold awaits evidence; filesystem changes across lifecycle, pointer, manifest and checkpoint files do not provide database ACID, but an activation journal supports rollback/recovery and the gate rejects inconsistent evidence. The 16 MiB cap and 900-second deadline are provisional.
+Residual limitations: the authorized smoke and one-month pilot results are recorded in Sections 18 and 20. A single monthly partition does not confirm broader quota/workload suitability or all provider behavior. The HTTP caller deadline is hard; timeout cleanup is requested asynchronously, and a blocked daemon worker may remain until the OS/network layer unwinds. Exact spatial acceptance threshold awaits evidence; filesystem changes across lifecycle, pointer, manifest and checkpoint files do not provide database ACID, but an activation journal supports rollback/recovery and the gate rejects inconsistent evidence. The 16 MiB cap and 900-second deadline are provisional.
 
 ## 15. Part Gates and Pending Work
 
 - **Part 2A — In Review:** corrective actions and selected regression tests are recorded above and submitted for independent technical review. The full set of 28 TC scenarios remains pending; cases marked NOT EXECUTED are not claimed as passed.
-- **Part 3:** the authorized one-partition smoke test is recorded in Section 18. Monthly pilot, broader workload/quota validation and any additional extraction remain subject to independent review and explicit authorization; preserve response bytes, manifests and checkpoints in ignored local storage.
+- **Part 3:** the authorized one-partition smoke test is recorded in Section 18 and the user-reported monthly pilot in Section 20. Broader workload/quota validation and any additional extraction remain pending; preserve response bytes, manifests and checkpoints in ignored local storage.
 - **Part 4:** reconcile dataset and produce validation report, license review evidence and technical gate recommendation.
 
 DE-003 remains **In Progress**, not Done. SRC-001 and SRC-002 remain **Conditional**. Monthly workload and actual quotas, provider-confirmed model identification, licensing review for redistribution and full readiness remain pending.
@@ -305,8 +305,26 @@ No live request was made while implementing or testing this branch. Broader Part
 
 These tests exercise the runner with injected clients and local temporary storage only. Live auxiliary policy hashes are pinned to the canonical parsed contents of the reviewed repository files; changing those files intentionally requires code review and hash update before live execution can be enabled. Technical acceptance, live provider behavior, quota behavior and licensing review remain pending.
 
-## 20. Monthly Pilot Preparation (Offline Review Only)
+## 20. Monthly Pilot Result (User Reported)
 
-The approved configuration now defines `monthly_pilot` as exactly LOC-001 / Hanoi, 2025-01-01 through 2025-01-31, one monthly partition (`LOC-001-2025-01`) and 744 hourly timestamps. Its scope is included in the approved configuration fingerprint (`5f4094a389017ea4b9f5ca650dd5fb87ef1543e060499c6ed667bc81330643fc`). The CLI remains dry-run unless `--execute-live` is explicitly supplied; live mode allows only the already approved smoke test or this exact monthly pilot. Before client construction, all auxiliary policies must match their pinned canonical SHA-256 values: retry `e0422f3f89d4ec6bdab6f69ab18a6cc0e2807d3560428cb81203d85aa6eccc8c`, quality `1cf8e887ba1d6acea230368917c802022410ac01c2bb297190e6245558227565`, and error catalog `ddbf0faf2182534cb9dd5a31ab358745d120a0a0882aa7400e73b27f6305139c`.
+The following live-run result was supplied by the user. The command they ran was `python scripts/validate_open_meteo.py --execute-live --phase monthly_pilot`.
 
-Offline regression evidence is in `tests/test_de003_part3_runner.py`: dry-run plans one partition and 744 timestamps; altered location scope and an alternate project config are rejected before client creation; synthetic 744-record data reaches an accepted gate; malformed data is quarantined and rejected; and gate/checkpoint failures roll back activation. These tests use only a fake client and temporary local storage. No January pilot request was made. The result above is a smoke test only and does not establish monthly quota or workload suitability. `SRC-001` remains Conditional; DE-003 remains In Progress. Technical quota/workload validation and licensing review remain pending, and DQ-011 stays `pending_evidence`.
+| Field | Reported result |
+|---|---|
+| Phase / partition | `monthly_pilot` / `LOC-001-2025-01` |
+| Location and dates | Hanoi / 2025-01-01 through 2025-01-31 |
+| Expected / actual timestamps | 744 / 744 |
+| Completion Gate | `ACCEPTED`; no missing, unexpected, duplicate or malformed records; no blocking incidents |
+| Partition state | `COMPLETED` |
+| Batch ID / attempts | `c0dccc7a-142d-4929-9be7-5e8018ad028d` / 1 |
+| Raw checksum | SHA-256 matched the manifest |
+| Lifecycle / active pointer | `ACTIVE`; pointer matched the manifest |
+| Checkpoint / quality | `COMPLETED` / `PASS` |
+| Model | Requested `ERA5`; `provider_confirmed_model` was empty, so the provider did not confirm ERA5 |
+| Request timezone | `UTC` |
+
+No raw response is included or modified by this documentation update. The result is user-reported evidence; it is distinct from the smoke-run artifact inspected earlier. A successful single partition does not establish the quota or workload suitability of a larger extraction.
+
+The earlier smoke result recorded in Section 18 showed requested coordinates (21.0285, 105.8542) and returned grid coordinates (21.0, 105.75), approximately **11.27 km** apart by the Haversine calculation documented there. No spatial acceptance threshold is set here; DQ-011 remains pending decision/evidence.
+
+DE-003 remains **In Progress** and SRC-001 remains **Conditional**. Multi-location/full workload validation, request-parameter and extraction-time evidence not recorded above, quota suitability and licensing review remain pending. No conclusion is made that the license review is complete.
