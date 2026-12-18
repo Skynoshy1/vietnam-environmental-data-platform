@@ -53,7 +53,17 @@ def completion_gate(config: dict[str, Any], phase: str, checkpoint: dict[str, An
             raise ValueError(f"duplicate expected logical partition: {partition_id}")
         expected_by_id[partition_id] = _plan_times(plan)
     expected_ids = set(expected_by_id)
-    partitions = checkpoint.get("partitions", {})
+    checkpoint_shape_valid = isinstance(checkpoint, dict) and isinstance(checkpoint.get("partitions", {}), dict)
+    partitions = checkpoint.get("partitions", {}) if checkpoint_shape_valid else {}
+    disk_checkpoint = None
+    checkpoint_disk_valid = storage is not None
+    if storage is not None:
+        try:
+            loaded = storage.load_checkpoint()
+            disk_checkpoint = loaded if isinstance(loaded, dict) else None
+            checkpoint_disk_valid = isinstance(disk_checkpoint, dict) and disk_checkpoint == checkpoint
+        except Exception:
+            checkpoint_disk_valid = False
     partition_extra = set(partitions) - expected_ids
     partition_missing = expected_ids - set(partitions)
     evidence_extra = set(partition_evidence) - expected_ids
@@ -63,6 +73,13 @@ def completion_gate(config: dict[str, Any], phase: str, checkpoint: dict[str, An
         evidence = partition_evidence.get(partition_id)
         checkpoint_item = partitions.get(partition_id, {})
         reasons: list[str] = []
+        if not isinstance(checkpoint_item, dict):
+            checkpoint_item = {}
+            reasons.append("checkpoint_partition_invalid_shape")
+        if not isinstance(evidence, dict):
+            evidence = None
+        if storage is None or not checkpoint_disk_valid:
+            reasons.append("checkpoint_missing_or_mismatched_on_disk")
         if not evidence:
             reasons.append("missing_partition_evidence")
         else:
@@ -107,12 +124,23 @@ def completion_gate(config: dict[str, Any], phase: str, checkpoint: dict[str, An
             if expected_policy_sha256 and isinstance(manifest, dict) and manifest.get("quality_policy_sha256") != expected_policy_sha256:
                 reasons.append("quality_policy_hash_mismatch")
             if storage is not None and isinstance(manifest, dict):
-                active = storage.active_snapshot(partition_id)
+                try:
+                    active = storage.active_snapshot(partition_id)
+                except Exception:
+                    active = None
+                    reasons.append("activation_recovery_failed")
                 if not active or active.get("state") != "ACTIVE":
                     reasons.append("lifecycle_missing_or_not_active")
                 elif active.get("snapshot_id") != evidence.get("snapshot_id"):
                     reasons.append("lifecycle_snapshot_mismatch")
+                elif active.get("raw_sha256") != manifest.get("raw_sha256") or active.get("configuration_sha256") != manifest.get("configuration_sha256") or active.get("quality_policy_sha256") != manifest.get("quality_policy_sha256"):
+                    reasons.append("lifecycle_provenance_mismatch")
+                if storage.get_active_pointer(partition_id) != evidence.get("snapshot_id"):
+                    reasons.append("active_pointer_mismatch")
                 rel_path = manifest.get("raw_file_relative_path")
+                if isinstance(rel_path, str) and (Path(rel_path).is_absolute() or ".." in Path(rel_path).parts):
+                    reasons.append("raw_file_path_escapes_storage_root")
+                    rel_path = None
                 if not isinstance(rel_path, str) or not rel_path:
                     reasons.append("raw_file_missing_on_disk")
                 else:
@@ -120,11 +148,25 @@ def completion_gate(config: dict[str, Any], phase: str, checkpoint: dict[str, An
                     manifest_path = raw_path.parent / "manifest.json"
                     if not manifest_path.exists():
                         reasons.append("manifest_file_missing_on_disk")
+                        disk_manifest = None
                     else:
                         try:
                             disk_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-                            if expected_policy_sha256 and disk_manifest.get("quality_policy_sha256") != expected_policy_sha256:
-                                reasons.append("disk_manifest_policy_hash_mismatch")
+                            if not isinstance(disk_manifest, dict):
+                                reasons.append("manifest_file_invalid_shape")
+                                disk_manifest = None
+                            else:
+                                comparable_evidence = {key: value for key, value in manifest.items() if key not in {"snapshot_path", "snapshot_status"}}
+                                if disk_manifest != comparable_evidence:
+                                    reasons.append("disk_manifest_mismatch")
+                                if disk_manifest.get("batch_id") != evidence.get("snapshot_id"):
+                                    reasons.append("disk_manifest_snapshot_mismatch")
+                                if disk_manifest.get("configuration_sha256") != manifest.get("configuration_sha256") or disk_manifest.get("quality_policy_sha256") != manifest.get("quality_policy_sha256"):
+                                    reasons.append("disk_manifest_hash_mismatch")
+                                if expected_config_sha256 and disk_manifest.get("configuration_sha256") != expected_config_sha256:
+                                    reasons.append("disk_manifest_configuration_hash_mismatch")
+                                if expected_policy_sha256 and disk_manifest.get("quality_policy_sha256") != expected_policy_sha256:
+                                    reasons.append("disk_manifest_policy_hash_mismatch")
                         except (OSError, json.JSONDecodeError):
                             reasons.append("manifest_file_corrupted_on_disk")
                             disk_manifest = None
@@ -135,6 +177,23 @@ def completion_gate(config: dict[str, Any], phase: str, checkpoint: dict[str, An
                         actual_sha = sha256_bytes(raw_bytes)
                         if actual_sha != manifest.get("raw_sha256") or actual_sha != evidence.get("raw_sha256") or len(raw_bytes) != manifest.get("raw_file_size_bytes"):
                             reasons.append("raw_file_checksum_or_size_mismatch_on_disk")
+                        if disk_manifest and (actual_sha != disk_manifest.get("raw_sha256") or len(raw_bytes) != disk_manifest.get("raw_file_size_bytes")):
+                            reasons.append("disk_manifest_raw_evidence_mismatch")
+                        try:
+                            raw_payload = json.loads(raw_bytes)
+                            raw_times = raw_payload.get("hourly", {}).get("time") if isinstance(raw_payload, dict) and isinstance(raw_payload.get("hourly"), dict) else None
+                            raw_location = manifest.get("location_id")
+                            raw_records = {(raw_location, stamp) for stamp in raw_times} if isinstance(raw_times, list) and all(isinstance(stamp, str) for stamp in raw_times) else set()
+                            if raw_records != expected_by_id[partition_id]:
+                                reasons.append("raw_response_logical_records_mismatch")
+                        except (UnicodeDecodeError, json.JSONDecodeError, TypeError):
+                            reasons.append("raw_response_malformed_on_disk")
+        if isinstance(disk_checkpoint, dict):
+            disk_item = disk_checkpoint.get("partitions", {}).get(partition_id)
+            if disk_item != checkpoint_item:
+                reasons.append("checkpoint_partition_mismatch_on_disk")
+        elif storage is not None:
+            reasons.append("checkpoint_missing_or_mismatched_on_disk")
         if checkpoint_item.get("state") != "COMPLETED" or checkpoint_item.get("quality_status") not in {"PASS", "WARNING"}:
             reasons.append("checkpoint_not_completed_and_accepted")
         if reasons:
@@ -150,7 +209,16 @@ def completion_gate(config: dict[str, Any], phase: str, checkpoint: dict[str, An
     missing_records = expected_set - actual_set
     unexpected_records = actual_set - expected_set
     incidents = list(blocking_incidents or [])
-    ready = not any((partition_extra, partition_missing, evidence_extra, evidence_missing, failures, duplicate_records, missing_records, unexpected_records, malformed_records, incidents))
+    if isinstance(disk_checkpoint, dict):
+        incident_records = disk_checkpoint.get("incidents", [])
+        if not isinstance(incident_records, list):
+            incident_records = []
+            incidents.append("malformed_incident_registry")
+        open_incidents = [item for item in incident_records if not isinstance(item, dict) or item.get("status") != "RESOLVED"]
+        incidents.extend(item.get("incident_id", "unresolved_incident") if isinstance(item, dict) else "malformed_incident" for item in open_incidents)
+        if disk_checkpoint.get("fail_fast_triggered") and not open_incidents:
+            incidents.append("unresolved_fail_fast_marker")
+    ready = checkpoint_shape_valid and not any((partition_extra, partition_missing, evidence_extra, evidence_missing, failures, duplicate_records, missing_records, unexpected_records, malformed_records, incidents))
     return {
         "ready": ready,
         "expected_partition_count": len(expected_ids),

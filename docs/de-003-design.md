@@ -203,7 +203,7 @@ The approved prompt gives the AC ID ranges and category groups but not a separat
 
 ## 14. Operational Error Catalog and Residual Risk
 
-Residual limitations: the integration uses synthetic responses and injected clients; no provider behavior has been validated. A daemon worker bounds caller wait and closes a response on deadline, but the OS/network stack may take time to release a blocked worker. Exact spatial acceptance threshold awaits evidence; filesystem state transitions are auditable but not transactional across multiple files. Several planned TC cases remain unexecuted and require Part 2 follow-up. Local filesystem atomicity is scoped to same-volume rename and is not database ACID. The 16 MiB cap and 900-second deadline are provisional. No live API call, provider response, external dataset checksum or provider behavior has been verified technically.
+Residual limitations: the integration uses synthetic responses and injected clients; no provider behavior has been validated. The HTTP caller deadline is hard; timeout cleanup is requested asynchronously, and a blocked daemon worker may remain until the OS/network layer unwinds. Exact spatial acceptance threshold awaits evidence; filesystem changes across lifecycle, pointer, manifest and checkpoint files do not provide database ACID, but an activation journal supports rollback/recovery and the gate rejects inconsistent evidence. The 16 MiB cap and 900-second deadline are provisional. No live API call, provider response, external dataset checksum or provider behavior has been verified technically.
 
 ## 15. Part Gates and Pending Work
 
@@ -217,8 +217,21 @@ DE-003 remains **In Progress**, not Done. SRC-001 and SRC-002 remain **Condition
 ## Part 2B — Operational Hardening & Regression Evidence
 
 - **Status**: `DE-003` remains `In Progress`; `SRC-001` and `SRC-002` remain `Conditional` (offline verification only, no live Open-Meteo calls).
-- **Offline Test Suite**: 45/45 passed (100% pass rate) via `python -m pytest -q` (29 Part 2A tests + 16 Part 2B regression tests for REV-007 through REV-012).
+- **Offline Test Suite at Part 2B review**: 45/45 passed via `python -m pytest -q`. Subsequent corrective regressions are listed below with their current evidence; this historical count is not the current suite count.
 - **Dry-Run & CLI Safety**: `smoke_test` (1 partition, 168 records), `multi_location_test` (3 partitions, 2,160 records), and `historical_backfill` (36 partitions, 26,280 records) all passed with `network_accessed: false`; `--execute-live` remains blocked.
 - **Known Limitations**:
   - **HTTP Cancellation**: Python `requests` / OS sockets do not support safe mid-flight socket cancellation from another thread; `OpenMeteoClient` closes the response if available, marks `cleanup_status`, and refuses to spawn new worker threads while an orphaned worker is still alive.
   - **Multi-file Filesystem Atomicity**: `LocalRawStorage` uses atomic `os.replace` for `checkpoints/open_meteo.json` and `active_pointers/<partition>.json`, plus append-only `audit/<partition>.jsonl`, but multi-file updates across `response.json`, `manifest.json`, and `lifecycle/` are not an ACID database transaction.
+
+## 16. Independent Review Findings ? Corrective Regression Evidence
+
+| Finding | Regression evidence | Result |
+|---|---|---|
+| REV-001: on-disk completion evidence | `tests/test_de003_part2b.py::test_rev007_completion_gate_rejects_tampered_disk_manifest`, `..._checkpoint_on_disk`, `..._active_pointer`, and raw/manifest/lifecycle tamper tests | PASS ? gate compares persisted manifest, raw SHA-256/size, checkpoint, raw logical records, lifecycle provenance, and active pointer |
+| REV-002: activation rollback | `tests/test_de003_part2b.py::test_rev011_fault_injection_rolls_back_lifecycle_and_pointer` and `..._process_crash_journal_recovers_previous_active_snapshot` (new ACTIVE, pointer swap, old supersede, restart recovery) | PASS ? restores previous lifecycle and pointer; asserts one ACTIVE and `active_snapshot()` |
+| REV-003: malformed response quarantine | `tests/test_de003_part2b.py::test_rev012_malformed_hourly_time_is_quarantined_before_gate` | PASS ? raw response retained, structured DQ-003 error recorded, snapshot quarantined and gate rejected |
+| REV-004: systemic incident resume | `tests/test_de003_part2b.py::test_rev009_open_incident_blocks_gate_until_resolved` and `..._resume_closes_fail_fast_incident_only_with_full_recovery` | PASS ? OPEN blocks; resume resolves only after all partitions have accepted disk-backed evidence |
+| REV-005: caller deadline | `tests/test_de003_part2b.py::test_rev008_caller_deadline_is_hard_even_when_close_blocks` | PASS ? pre-header and stream cases return within measured hard deadline tolerance; cleanup is asynchronous |
+| REV-006: metadata field schema | `tests/test_de003_part2b.py::test_rev012_metadata_field_schema_rejects_wrong_types_and_nonfinite_values` | PASS ? scalar type, boolean-as-number, NaN and infinity rejection; valid scalar controls pass |
+
+The current offline suite comprises 59 tests after these additions. The original TC-003?TC-009, TC-012?TC-015, TC-018, TC-020?TC-027 remain NOT EXECUTED as individually specified scenarios (some failure classes now have narrower regression coverage above). TC-001, TC-002, TC-010, TC-011, TC-016, TC-017 and TC-019 have existing test evidence; TC-028 is additionally covered by explicit caller elapsed-time assertions. No full 36-partition acceptance run or live/provider validation was performed.

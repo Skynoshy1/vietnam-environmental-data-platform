@@ -138,6 +138,65 @@ def test_rev007_completion_gate_rejects_snapshot_checkpoint_mismatch(tmp_path: P
     assert "snapshot_identity_mismatch" in gate["partition_evidence_failures"][pid]
 
 
+def test_rev007_completion_gate_rejects_tampered_disk_manifest(tmp_path: Path):
+    cfg, storage, result = _run_phase_a_ok(tmp_path)
+    pid = next(iter(result["partition_evidence"]))
+    rel = result["partition_evidence"][pid]["manifest"]["raw_file_relative_path"]
+    path = (storage.root / rel).parent / "manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest["batch_id"] = "forged"
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    gate = completion_gate(cfg, "smoke_test", result["checkpoint"], result["partition_evidence"], result["logical_records"], storage=storage)
+    assert not gate["ready"]
+    assert "disk_manifest_mismatch" in gate["partition_evidence_failures"][pid]
+
+
+def test_rev007_completion_gate_rejects_tampered_checkpoint_on_disk(tmp_path: Path):
+    cfg, storage, result = _run_phase_a_ok(tmp_path)
+    path = storage.root / "checkpoints" / "open_meteo.json"
+    disk = json.loads(path.read_text(encoding="utf-8"))
+    disk["partitions"].clear()
+    path.write_text(json.dumps(disk), encoding="utf-8")
+    gate = completion_gate(cfg, "smoke_test", result["checkpoint"], result["partition_evidence"], result["logical_records"], storage=storage)
+    assert not gate["ready"]
+    assert "checkpoint_missing_or_mismatched_on_disk" in gate["partition_evidence_failures"][next(iter(result["partition_evidence"]))]
+
+
+def test_rev007_completion_gate_rejects_tampered_active_pointer(tmp_path: Path):
+    cfg, storage, result = _run_phase_a_ok(tmp_path)
+    pid = next(iter(result["partition_evidence"]))
+    storage.set_active_pointer(pid, "different-snapshot")
+    gate = completion_gate(cfg, "smoke_test", result["checkpoint"], result["partition_evidence"], result["logical_records"], storage=storage)
+    assert not gate["ready"]
+    assert "active_pointer_mismatch" in gate["partition_evidence_failures"][pid]
+
+
+def test_rev007_gate_compares_logical_records_in_raw_file(tmp_path: Path):
+    cfg, storage, result = _run_phase_a_ok(tmp_path)
+    pid = next(iter(result["partition_evidence"]))
+    evidence = result["partition_evidence"][pid]
+    raw_path = storage.root / evidence["manifest"]["raw_file_relative_path"]
+    payload = json.loads(raw_path.read_text(encoding="utf-8"))
+    payload["hourly"]["time"][0] = "2025-01-01T00:01"
+    raw_bytes = json.dumps(payload).encode()
+    raw_path.write_bytes(raw_bytes)
+    import hashlib
+    digest = hashlib.sha256(raw_bytes).hexdigest()
+    manifest_path = raw_path.parent / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest.update({"raw_sha256": digest, "raw_file_size_bytes": len(raw_bytes)})
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    evidence["manifest"].update({"raw_sha256": digest, "raw_file_size_bytes": len(raw_bytes)})
+    evidence["raw_sha256"] = digest
+    lifecycle_path = storage.root / "lifecycle" / pid / f"{evidence['snapshot_id']}.json"
+    lifecycle = json.loads(lifecycle_path.read_text(encoding="utf-8"))
+    lifecycle["raw_sha256"] = digest
+    lifecycle_path.write_text(json.dumps(lifecycle), encoding="utf-8")
+    gate = completion_gate(cfg, "smoke_test", result["checkpoint"], result["partition_evidence"], result["logical_records"], storage=storage)
+    assert not gate["ready"]
+    assert "raw_response_logical_records_mismatch" in gate["partition_evidence_failures"][pid]
+
+
 # --- REV-008: HTTP timeout, worker lifecycle, TLS, Retry-After ---
 
 def test_rev008_timeout_before_headers_and_no_new_worker_while_alive():
@@ -306,6 +365,66 @@ def test_rev011_failed_activation_preserves_previous_active_snapshot(tmp_path: P
     assert active["state"] == "ACTIVE"
 
 
+@pytest.mark.parametrize("fault_point", ["new_active", "pointer_swapped", "old_superseded"])
+def test_rev011_fault_injection_rolls_back_lifecycle_and_pointer(tmp_path: Path, monkeypatch, fault_point: str):
+    cfg, retry, quality, err_cat = _load_configs()
+    storage = LocalRawStorage(tmp_path)
+    client = _StubClient(lambda p, _: _make_captured(_valid_payload(date.fromisoformat(p["start_date"]), date.fromisoformat(p["end_date"]), lat=p["latitude"], lon=p["longitude"])))
+    first = run_partition_workflow(config=cfg, phase="smoke_test", client=client, storage=storage, retry_policy=retry, quality_policy=quality, error_catalog=err_cat)
+    pid = next(iter(first["partition_evidence"]))
+    old_id = first["partition_evidence"][pid]["snapshot_id"]
+    fired = False
+    transition = storage.transition_lifecycle
+    set_pointer = storage.set_active_pointer
+
+    def injected_transition(partition, snapshot, target, metadata, explicit_approval=False):
+        nonlocal fired
+        result = transition(partition, snapshot, target, metadata, explicit_approval=explicit_approval)
+        trigger = (fault_point == "new_active" and target == "ACTIVE" and snapshot != old_id) or (fault_point == "old_superseded" and target == "SUPERSEDED")
+        if trigger and not fired:
+            fired = True
+            raise OSError("injected post-transition crash")
+        return result
+
+    def injected_pointer(partition, snapshot):
+        nonlocal fired
+        result = set_pointer(partition, snapshot)
+        if fault_point == "pointer_swapped" and snapshot != old_id and not fired:
+            fired = True
+            raise OSError("injected post-pointer crash")
+        return result
+
+    monkeypatch.setattr(storage, "transition_lifecycle", injected_transition)
+    monkeypatch.setattr(storage, "set_active_pointer", injected_pointer)
+    run_partition_workflow(config=cfg, phase="smoke_test", client=client, storage=storage, retry_policy=retry, quality_policy=quality, error_catalog=err_cat, mode="refresh")
+    assert fired
+    active = storage.active_snapshot(pid)
+    assert active and active["snapshot_id"] == old_id and active["state"] == "ACTIVE"
+    assert storage.get_active_pointer(pid) == old_id
+    lifecycle = [json.loads(p.read_text(encoding="utf-8")) for p in (storage.root / "lifecycle" / pid).glob("*.json")]
+    assert sum(item["state"] == "ACTIVE" for item in lifecycle) == 1
+
+
+def test_rev011_process_crash_journal_recovers_previous_active_snapshot(tmp_path: Path):
+    cfg, retry, quality, err_cat = _load_configs()
+    storage = LocalRawStorage(tmp_path)
+    client = _StubClient(lambda p, _: _make_captured(_valid_payload(date.fromisoformat(p["start_date"]), date.fromisoformat(p["end_date"]), lat=p["latitude"], lon=p["longitude"])))
+    first = run_partition_workflow(config=cfg, phase="smoke_test", client=client, storage=storage, retry_policy=retry, quality_policy=quality, error_catalog=err_cat)
+    pid = next(iter(first["partition_evidence"]))
+    old_id = first["partition_evidence"][pid]["snapshot_id"]
+    second = run_partition_workflow(config=cfg, phase="smoke_test", client=client, storage=storage, retry_policy=retry, quality_policy=quality, error_catalog=err_cat, mode="refresh")
+    new_id = second["checkpoint"]["partitions"][pid]["snapshot_id"]
+    journal_path = next((storage.root / "activation_transactions").glob("*.json"))
+    journal = json.loads(journal_path.read_text(encoding="utf-8"))
+    assert journal["phase"] == "COMMITTED"
+    journal["phase"] = "POINTER_SWAPPED"
+    journal_path.write_text(json.dumps(journal), encoding="utf-8")
+    recovered_active = storage.active_snapshot(pid)
+    assert recovered_active and recovered_active["snapshot_id"] == old_id
+    assert storage.get_active_pointer(pid) == old_id
+    assert json.loads((storage.root / "lifecycle" / pid / f"{new_id}.json").read_text(encoding="utf-8"))["state"] == "REJECTED"
+
+
 # --- REV-012: Response validation & manifest ---
 
 def test_rev012_null_metadata_rejected_by_integrity():
@@ -336,3 +455,92 @@ def test_rev012_hourly_units_with_time_field_accepted():
     res = validate_response(raw, start, start, cfg["variables"], quality["null_policy"], expected_units={k: v["unit"] for k, v in cfg["variables"].items()})
     assert res["checks"]["DQ-002"] == "PASS"
     assert res["checks"]["DQ-008"] == "PASS"
+
+
+def test_rev012_malformed_hourly_time_is_quarantined_before_gate(tmp_path: Path):
+    cfg, retry, quality, err_cat = _load_configs()
+    storage = LocalRawStorage(tmp_path)
+    def malformed(params, _):
+        body = json.loads(_valid_payload(date.fromisoformat(params["start_date"]), date.fromisoformat(params["end_date"]), lat=params["latitude"], lon=params["longitude"]))
+        body["hourly"]["time"] = None
+        return _make_captured(json.dumps(body).encode())
+    result = run_partition_workflow(config=cfg, phase="smoke_test", client=_StubClient(malformed), storage=storage, retry_policy=retry, quality_policy=quality, error_catalog=err_cat)
+    pid = next(iter(result["checkpoint"]["partitions"]))
+    item = result["checkpoint"]["partitions"][pid]
+    assert item["state"] == "QUARANTINED"
+    assert not result["completion_gate"]["ready"]
+    snap = item["snapshot_id"]
+    assert storage.get_active_pointer(pid) is None
+    lifecycle = json.loads((storage.root / "lifecycle" / pid / f"{snap}.json").read_text(encoding="utf-8"))
+    assert lifecycle["state"] == "QUARANTINED"
+    assert any(record.get("rule_id") == "DQ-003" for record in result["errors"])
+    raw_path = next(storage.root.glob(f"open_meteo/**/batch_id={snap}/response.json"))
+    assert json.loads(raw_path.read_text(encoding="utf-8"))["hourly"]["time"] is None
+
+
+def test_rev012_metadata_field_schema_rejects_wrong_types_and_nonfinite_values():
+    from src.validation.quality_engine import sha256_bytes
+    raw = b"{}"
+    base = {"source_id": "SRC-001", "provider": "Open-Meteo", "http_status": 200, "request_duration_seconds": 0.1}
+    assert validate_integrity_and_provenance(raw, sha256_bytes(raw), base, set(base))["checks"]["DQ-012"] == "PASS"
+    for key, value in (("provider", ["Open-Meteo"]), ("http_status", True), ("request_duration_seconds", float("nan")), ("request_duration_seconds", float("inf"))):
+        bad = dict(base, **{key: value})
+        result = validate_integrity_and_provenance(raw, sha256_bytes(raw), bad, set(base))
+        assert result["checks"]["DQ-012"] == "FAIL"
+        metadata_error = next(error for error in result["errors"] if error["code"] == "DQ_METADATA_MISSING")
+        assert key in metadata_error["observed"]
+
+
+def test_rev009_open_incident_blocks_gate_until_resolved(tmp_path: Path):
+    cfg, storage, result = _run_phase_a_ok(tmp_path)
+    result["checkpoint"].setdefault("incidents", []).append({"incident_id": "429-incident", "status": "OPEN", "error_code": "OP_HTTP_429"})
+    storage.save_checkpoint(result["checkpoint"])
+    blocked = completion_gate(cfg, "smoke_test", result["checkpoint"], result["partition_evidence"], result["logical_records"], storage=storage)
+    assert not blocked["ready"]
+    result["checkpoint"]["incidents"][0].update({"status": "RESOLVED", "recovery_evidence": {"snapshot_ids": [result["partition_evidence"][next(iter(result["partition_evidence"]))]["snapshot_id"]]}})
+    storage.save_checkpoint(result["checkpoint"])
+    accepted = completion_gate(cfg, "smoke_test", result["checkpoint"], result["partition_evidence"], result["logical_records"], storage=storage)
+    assert accepted["ready"]
+
+
+def test_rev009_resume_closes_fail_fast_incident_only_with_full_recovery(tmp_path: Path):
+    cfg, retry, quality, err_cat = _load_configs()
+    storage = LocalRawStorage(tmp_path)
+    def limited(_params, _):
+        raise RequestExecutionError("limited", [], {"error_id": "429-id", "error_code": "OP_HTTP_429", "severity": "error", "timestamp_utc": "2026-01-01T00:00:00+00:00"}, execution_status="DEFERRED", http_status=429)
+    first = run_partition_workflow(config=cfg, phase="multi_location_test", client=_StubClient(limited), storage=storage, retry_policy=retry, quality_policy=quality, error_catalog=err_cat)
+    assert not first["completion_gate"]["ready"]
+    incident = first["checkpoint"]["incidents"][0]
+    assert incident["status"] == "OPEN"
+    assert first["checkpoint"]["partitions"][incident["partition_id"]]["state"] == "DEFERRED"
+    recovered = run_partition_workflow(config=cfg, phase="multi_location_test", client=_StubClient(lambda p, _: _make_captured(_valid_payload(date.fromisoformat(p["start_date"]), date.fromisoformat(p["end_date"]), lat=p["latitude"], lon=p["longitude"]))), storage=storage, retry_policy=retry, quality_policy=quality, error_catalog=err_cat, mode="resume")
+    assert recovered["completion_gate"]["ready"]
+    assert recovered["checkpoint"]["incidents"][0]["status"] == "RESOLVED"
+    assert recovered["checkpoint"]["incidents"][0]["recovery_evidence"]["evidence_snapshot_ids"]
+
+
+@pytest.mark.parametrize("streaming", [False, True])
+def test_rev008_caller_deadline_is_hard_even_when_close_blocks(streaming: bool):
+    _, retry, _, err_cat = _load_configs()
+    policy = {**retry, "execution_deadline_seconds": 0.06, "max_retries": 0}
+    class SlowResponse:
+        status_code = 200
+        headers = {}
+        def iter_content(self, chunk_size=65536):
+            if streaming:
+                yield b"{"
+                time.sleep(0.3)
+                yield b"}"
+            return
+        def close(self):
+            time.sleep(0.3)
+    class Session:
+        def get(self, *args, **kwargs):
+            if not streaming:
+                time.sleep(0.3)
+            return SlowResponse()
+    client = OpenMeteoClient(ENDPOINT, policy, 1024, session=Session(), error_catalog=err_cat)
+    started = time.monotonic()
+    with pytest.raises(RequestExecutionError):
+        client.fetch({"latitude": 21.0})
+    assert time.monotonic() - started < 0.16

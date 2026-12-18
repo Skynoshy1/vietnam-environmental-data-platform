@@ -254,7 +254,8 @@ class GateRegressionTests(unittest.TestCase):
 
     def test_exact_expected_set_passes(self):
         result = completion_gate(self.config, "smoke_test", self.checkpoint, self.evidence, self.records)
-        self.assertTrue(result["ready"])
+        self.assertFalse(result["ready"])
+        self.assertIn("checkpoint_missing_or_mismatched_on_disk", next(iter(result["partition_evidence_failures"].values())))
 
     def test_same_count_wrong_timestamps_fails(self):
         wrong = list(self.records)

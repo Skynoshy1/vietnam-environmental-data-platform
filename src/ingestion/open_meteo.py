@@ -111,7 +111,7 @@ class OpenMeteoClient:
         return self._fail("retry loop ended unexpectedly", attempts, "OP_APPLICATION", "FAILED", last_status)
 
     def _request_bounded(self, params: dict[str, Any], connect_timeout: float, read_timeout: float, deadline: float) -> dict[str, Any]:
-        """Run the blocking request and stream in a daemon worker, bounding caller wait by deadline."""
+        """Run blocking I/O in a daemon worker; caller deadline is hard, cleanup is asynchronous."""
         result: dict[str, Any] = {}
         response_ref: dict[str, Any] = {}
         cancel_event = threading.Event()
@@ -152,14 +152,14 @@ class OpenMeteoClient:
             cancel_event.set()
             response = response_ref.get("response")
             if response is not None:
-                try:
-                    response.close()
-                except Exception:
-                    pass
-            thread.join(0.05)
-            cleanup_status = "orphan_worker_alive_socket_cancel_unsupported" if thread.is_alive() else "closed"
-            if not thread.is_alive():
-                self._active_worker = None
+                def close_response() -> None:
+                    try:
+                        response.close()
+                    except Exception:
+                        pass
+                threading.Thread(target=close_response, daemon=True, name="open-meteo-response-cleanup").start()
+            cleanup_status = "orphan_worker_alive_socket_cancel_unsupported" if thread.is_alive() else "cleanup_requested_async"
+            if not thread.is_alive(): self._active_worker = None
             if response is not None:
                 return {"error": TimeoutError("execution deadline exceeded during request or streaming response"), "response": {"status_code": response.status_code, "headers": dict(response.headers), "body": b""}, "cleanup_status": cleanup_status}
             return {"error": TimeoutError("execution deadline exceeded before response headers"), "cleanup_status": cleanup_status}

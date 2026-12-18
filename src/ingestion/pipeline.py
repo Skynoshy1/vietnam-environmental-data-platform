@@ -107,6 +107,8 @@ def run_partition_workflow(*, config: dict[str, Any], phase: str, client: Any, s
             state = exc.execution_status if exc.execution_status in {"FAILED", "DEFERRED"} else "FAILED"
             checkpoint["partitions"][plan.logical_partition_id] = {"state": state, "quality_status": "NOT_EVALUATED", "batch_id": batch_id, "attempts": exc.attempts, "error_evidence": exc.error_evidence}
             if _is_systemic_error(exc):
+                incident_id = exc.error_evidence.get("error_id", str(uuid.uuid4()))
+                checkpoint.setdefault("incidents", []).append({"incident_id": incident_id, "status": "OPEN", "error_code": exc.error_evidence.get("error_code"), "partition_id": plan.logical_partition_id, "opened_at_utc": exc.error_evidence.get("timestamp_utc"), "recovery_evidence": None})
                 checkpoint["fail_fast_triggered"] = True
                 checkpoint["fail_fast_reason"] = exc.error_evidence.get("error_code")
                 checkpoint["halted_partition_id"] = plan.logical_partition_id
@@ -165,8 +167,7 @@ def run_partition_workflow(*, config: dict[str, Any], phase: str, client: Any, s
             continue
         storage.record_audit_event(plan.logical_partition_id, batch_id, "prepare", {"previous_snapshot_id": previous["snapshot_id"] if previous else None})
         try:
-            storage.transition_lifecycle(plan.logical_partition_id, batch_id, "ACTIVE", {"quality_status": quality["status"], "manifest_valid": integrity["checks"]["DQ-012"] == "PASS", "checksum_valid": integrity["checks"]["DQ-010"] == "PASS", "blocking_incidents": [], "raw_sha256": persisted["raw_sha256"], "weather_content_sha256": content_hash, "snapshot_path": persisted["snapshot_path"], "requires_explicit_selection": requires_approval}, explicit_approval=requires_approval and approved)
-            storage.set_active_pointer(plan.logical_partition_id, batch_id)
+            storage.activate_snapshot(plan.logical_partition_id, batch_id, {"quality_status": quality["status"], "manifest_valid": integrity["checks"]["DQ-012"] == "PASS", "checksum_valid": integrity["checks"]["DQ-010"] == "PASS", "blocking_incidents": [], "raw_sha256": persisted["raw_sha256"], "configuration_sha256": config_hash, "quality_policy_sha256": policy_hash, "weather_content_sha256": content_hash, "snapshot_path": persisted["snapshot_path"], "requires_explicit_selection": requires_approval, "identical_weather_content": comparison.get("weather_content_identical") is True}, previous_snapshot_id=previous["snapshot_id"] if previous else None, explicitly_approved=requires_approval and approved)
             storage.record_audit_event(plan.logical_partition_id, batch_id, "activation", {"previous_snapshot_id": previous["snapshot_id"] if previous else None})
         except (StorageError, OSError) as exc:
             storage.record_audit_event(plan.logical_partition_id, batch_id, "rollback", {"reason": str(exc), "preserved_snapshot_id": previous["snapshot_id"] if previous else None})
@@ -175,8 +176,6 @@ def run_partition_workflow(*, config: dict[str, Any], phase: str, client: Any, s
             checkpoint["partitions"][plan.logical_partition_id] = {"state": "FAILED", "quality_status": quality["status"], "batch_id": batch_id, "error_evidence": record}
             storage.save_checkpoint(checkpoint)
             continue
-        if previous and (requires_approval or not comparison["requires_explicit_selection"]):
-            storage.transition_lifecycle(previous["logical_partition_id"], previous["snapshot_id"], "SUPERSEDED", {"replacement_snapshot_id": batch_id, "selection_comparison": comparison, "identical_weather_content": comparison.get("weather_content_identical") is True}, explicit_approval=requires_approval and approved)
         provider_payload = payload
         for timestamp in provider_payload["hourly"]["time"]:
             logical_records.append((plan.location_id, timestamp))
@@ -191,6 +190,16 @@ def run_partition_workflow(*, config: dict[str, Any], phase: str, client: Any, s
         checkpoint["partitions"][plan.logical_partition_id] = {"state": "COMPLETED", "quality_status": quality["status"], "batch_id": batch_id, "snapshot_id": batch_id}
         storage.save_checkpoint(checkpoint)
 
+    expected_now = {plan.logical_partition_id for plan in plans}
+    all_complete = expected_now == set(checkpoint.get("partitions", {})) and all(item.get("state") == "COMPLETED" for item in checkpoint.get("partitions", {}).values()) and expected_now.issubset(evidence)
+    if all_complete and checkpoint.get("incidents"):
+        for incident in checkpoint["incidents"]:
+            if incident.get("status") == "OPEN":
+                incident.update({"status": "RESOLVED", "resolved_at_utc": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(), "recovery_evidence": {"completed_partition_ids": sorted(expected_now), "evidence_snapshot_ids": sorted(item.get("snapshot_id") for item in evidence.values())}})
+        checkpoint["fail_fast_triggered"] = False
+        checkpoint["fail_fast_reason"] = None
+        checkpoint["halted_partition_id"] = None
+        storage.save_checkpoint(checkpoint)
     gate = completion_gate(config, phase, checkpoint, evidence, logical_records, [item["error_id"] for item in errors if item.get("severity") == "critical"], storage=storage, expected_config_sha256=config_hash, expected_policy_sha256=policy_hash)
     partition_reconciliation = reconcile_partitions({plan.logical_partition_id for plan in plans}, checkpoint["partitions"])
     return {"phase": phase, "checkpoint": checkpoint, "partition_evidence": evidence, "logical_records": logical_records, "errors": errors, "partition_reconciliation": partition_reconciliation, "completion_gate": gate, "configuration_sha256": config_hash, "quality_policy_sha256": policy_hash}
