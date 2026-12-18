@@ -275,3 +275,12 @@ python scripts/validate_open_meteo.py --execute-live --phase smoke_test
 ```
 
 No live request was made while implementing or testing this runner. Part 3 technical acceptance, provider behavior, actual quota behavior and the source licensing review remain pending.
+
+### Part 3 Review Finding Traceability (Offline Only)
+
+| Finding | Regression test | Evidence |
+|---|---|---|
+| Reject unapproved retry, quality and error-catalog policies in live mode before constructing a client | `tests/test_de003_part3_runner.py::test_live_rejects_custom_auxiliary_configuration_before_client_creation` (four parameter cases) | Changes to `max_retries`, null warning threshold, enabled quality rule and HTTP 429 severity each return sanitized `REJECTED_CONFIGURATION`; injected client and storage factories are forbidden and `network_accessed` is false. `test_dry_run_still_accepts_custom_auxiliary_configuration` preserves dry-run overrides. |
+| Keep unexpected live exceptions out of console output while persisting safe error/checkpoint evidence and rolling back activation | `tests/test_de003_part3_runner.py::test_live_unexpected_exception_is_sanitized_and_persisted`; `test_checkpoint_write_failure_after_activation_rolls_back_snapshot` | Synthetic exception message includes a private URL/token marker; stdout/stderr contain neither marker nor traceback. Error type/status and OPEN incident are recorded; activation rollback is checked after checkpoint failure. No real network is used. |
+
+These tests exercise the runner with injected clients and local temporary storage only. Live auxiliary policy hashes are pinned to the canonical parsed contents of the reviewed repository files; changing those files intentionally requires code review and hash update before live execution can be enabled. Technical acceptance, live provider behavior, quota behavior and licensing review remain pending.

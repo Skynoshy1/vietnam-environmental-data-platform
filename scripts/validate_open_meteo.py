@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
+import uuid
 from datetime import date
 from pathlib import Path
 from urllib.parse import urlencode
@@ -17,6 +19,28 @@ from src.ingestion.planner import assert_gapless_non_overlapping, plan_phase
 from src.ingestion.recovery import completion_gate
 from src.storage.raw_storage import LocalRawStorage
 from src.utils.config import ConfigurationError, configuration_hash, load_project_config, load_yaml, validate_approved_scope, validate_auxiliary_configs
+
+APPROVED_LIVE_AUX_CONFIG_SHA256 = {
+    "retry_policy": "e0422f3f89d4ec6bdab6f69ab18a6cc0e2807d3560428cb81203d85aa6eccc8c",
+    "quality_policy": "1cf8e887ba1d6acea230368917c802022410ac01c2bb297190e6245558227565",
+    "error_catalog": "ddbf0faf2182534cb9dd5a31ab358745d120a0a0882aa7400e73b27f6305139c",
+}
+
+
+def _mapping_sha256(value: dict) -> str:
+    canonical = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    return hashlib.sha256(canonical).hexdigest()
+
+
+def validate_live_auxiliary_configs(retry_policy: dict, quality_policy: dict, error_catalog: dict) -> None:
+    observed = {
+        "retry_policy": _mapping_sha256(retry_policy),
+        "quality_policy": _mapping_sha256(quality_policy),
+        "error_catalog": _mapping_sha256(error_catalog),
+    }
+    for name, expected_hash in APPROVED_LIVE_AUX_CONFIG_SHA256.items():
+        if observed[name] != expected_hash:
+            raise ConfigurationError(f"live execution rejects unapproved {name} configuration")
 
 
 def make_params(config: dict, plan) -> dict[str, str]:
@@ -66,17 +90,60 @@ def run_live_smoke(*, config: dict, phase: str, client, storage: LocalRawStorage
             retry_policy=retry_policy, quality_policy=quality_policy,
             error_catalog=error_catalog, mode="refresh",
         )
-    except Exception:
+    except Exception as exc:
         # Also protect against a checkpoint/storage exception after activation but
         # before the pipeline can return its final gate result.
+        rollback_failure_type = None
         for partition_id, previous in previous_snapshots.items():
-            active = storage.active_snapshot(partition_id)
-            if active and (previous is None or active.get("snapshot_id") != previous.get("snapshot_id")):
-                storage.rollback_committed_activation(
-                    partition_id, active["snapshot_id"],
-                    "live smoke workflow failed before final acceptance completed",
-                )
-        raise
+            try:
+                active = storage.active_snapshot(partition_id)
+                if active and (previous is None or active.get("snapshot_id") != previous.get("snapshot_id")):
+                    storage.rollback_committed_activation(
+                        partition_id, active["snapshot_id"],
+                        "live smoke workflow failed before final acceptance completed",
+                    )
+            except Exception as rollback_exc:
+                rollback_failure_type = type(rollback_exc).__name__
+        error_id = uuid.uuid4().hex
+        safe_attempts = []
+        for attempt in getattr(exc, "attempts", []):
+            if isinstance(attempt, dict):
+                safe_attempts.append({key: attempt[key] for key in ("attempt", "outcome", "http_status", "delay_seconds", "duration_seconds", "exception_type") if key in attempt})
+        error_evidence = {
+            "error_id": error_id, "error_code": "OP_APPLICATION", "category": "operational",
+            "severity": "critical", "exception_type": type(exc).__name__,
+            "execution_status": "FAILED", "resolution_status": "OPEN",
+            "root_cause_status": "UNDETERMINED", "attempt_count": len(safe_attempts),
+            "attempts": safe_attempts,
+        }
+        if rollback_failure_type:
+            error_evidence["rollback_failure_type"] = rollback_failure_type
+        try:
+            checkpoint = storage.load_checkpoint() or {"schema_version": "1.0", "partitions": {}}
+        except Exception:
+            checkpoint = {"schema_version": "1.0", "partitions": {}}
+        for plan in plans:
+            checkpoint.setdefault("partitions", {})[plan.logical_partition_id] = {
+                "state": "FAILED", "quality_status": "NOT_EVALUATED",
+                "error_evidence": error_evidence,
+            }
+        checkpoint.setdefault("incidents", []).append({
+            "incident_id": error_id, "status": "OPEN", "error_code": "OP_APPLICATION",
+            "exception_type": type(exc).__name__, "recovery_evidence": None,
+        })
+        try:
+            storage.save_checkpoint(checkpoint)
+        except Exception as checkpoint_exc:
+            error_evidence["checkpoint_persistence_failure_type"] = type(checkpoint_exc).__name__
+            for plan in plans:
+                checkpoint.setdefault("partitions", {})[plan.logical_partition_id]["error_evidence"] = error_evidence
+        return {
+            "phase": phase, "checkpoint": checkpoint, "partition_evidence": {},
+            "logical_records": [], "errors": [error_evidence],
+            "completion_gate": {"ready": False, "expected_partition_count": 1,
+                                "expected_logical_records": 168,
+                                "blocking_incidents": [error_id]},
+        }
     if result["completion_gate"].get("ready"):
         return result
 
@@ -116,7 +183,7 @@ def _live_summary(result: dict) -> dict:
         "completion_gate": result["completion_gate"],
         "partition_states": {key: item.get("state") for key, item in result["checkpoint"].get("partitions", {}).items()},
         "errors": [
-            {key: item.get(key) for key in ("error_id", "error_code", "execution_status") if item.get(key) is not None}
+            {key: item.get(key) for key in ("error_id", "error_code", "execution_status", "exception_type", "attempt_count", "rollback_failure_type", "checkpoint_persistence_failure_type") if item.get(key) is not None}
             for item in result["errors"]
         ],
     }
@@ -147,6 +214,10 @@ def main(argv: list[str] | None = None, *, client_factory=None, storage_factory=
         rules = load_yaml(args.quality_rules, {"schema_version", "policy_version", "null_policy", "rules", "variable_overrides"})
         catalog = load_yaml(args.error_catalog, {"schema_version", "errors"})
         validate_auxiliary_configs(retry, rules, catalog, set(config["variables"]))
+        if args.execute_live:
+            # Live requests are permitted only with the exact reviewed repository policies.
+            # Dry-run intentionally continues to support caller-supplied policies.
+            validate_live_auxiliary_configs(retry, rules, catalog)
         plans = plan_phase(config, args.phase)
         if args.phase == "historical_backfill":
             assert_gapless_non_overlapping(plans)
