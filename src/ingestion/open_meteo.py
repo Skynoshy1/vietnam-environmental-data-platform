@@ -40,6 +40,7 @@ class OpenMeteoClient:
         self.max_response_bytes = max_response_bytes
         self.session = session or requests.Session()
         self.error_catalog = error_catalog
+        self._active_worker: threading.Thread | None = None
 
     def fetch(self, params: dict[str, Any]) -> CapturedResponse:
         started = time.monotonic()
@@ -48,6 +49,15 @@ class OpenMeteoClient:
         last_status: int | None = None
         max_attempts = int(self.policy["max_retries"]) + 1
         for attempt in range(1, max_attempts + 1):
+            if self._active_worker is not None and self._active_worker.is_alive():
+                return self._fail(
+                    "previous HTTP worker is still alive; refusing to spawn a new request",
+                    attempts,
+                    "OP_READ_TIMEOUT",
+                    "DEFERRED",
+                    last_status,
+                    cleanup_status="orphan_worker_alive_socket_cancel_unsupported",
+                )
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 return self._fail("execution deadline exhausted", attempts, "OP_READ_TIMEOUT", "DEFERRED", last_status)
@@ -72,7 +82,11 @@ class OpenMeteoClient:
             retry_after = self._retry_after(response["headers"].get("Retry-After")) if response else None
             retryable_status = status == 429 or status in self.policy.get("retryable_http_statuses", [])
             configured_exception_names = set(self.policy.get("retryable_exception_names", []))
-            retryable_exception = error is not None and any(cls.__name__ in configured_exception_names for cls in type(error).__mro__)
+            retryable_exception = (
+                error is not None
+                and not isinstance(error, requests.exceptions.SSLError)
+                and any(cls.__name__ in configured_exception_names for cls in type(error).__mro__)
+            )
             if retryable_status:
                 record.update({"outcome": "retryable_http", "exception_type": None})
                 error_code = "OP_HTTP_429" if status == 429 else "OP_HTTP_SERVER"
@@ -85,7 +99,7 @@ class OpenMeteoClient:
             attempts.append(record)
             if not retryable_status and not retryable_exception:
                 execution_status = "DEFERRED" if isinstance(error, TimeoutError) and time.monotonic() >= deadline else "FAILED"
-                return self._fail(str(error or f"HTTP {status} rejected; only HTTP 200 is accepted"), attempts, error_code, execution_status, status, error)
+                return self._fail(str(error or f"HTTP {status} rejected; only HTTP 200 is accepted"), attempts, error_code, execution_status, status, error, cleanup_status=outcome.get("cleanup_status"))
             if attempt >= max_attempts:
                 return self._fail("retry attempts exhausted", attempts, error_code, "FAILED", status, error)
             try:
@@ -100,6 +114,7 @@ class OpenMeteoClient:
         """Run the blocking request and stream in a daemon worker, bounding caller wait by deadline."""
         result: dict[str, Any] = {}
         response_ref: dict[str, Any] = {}
+        cancel_event = threading.Event()
         def worker() -> None:
             response = None
             try:
@@ -111,6 +126,8 @@ class OpenMeteoClient:
                     chunks: list[bytes] = []
                     size = 0
                     for chunk in response.iter_content(chunk_size=65536):
+                        if cancel_event.is_set():
+                            raise TimeoutError("execution deadline exceeded during streaming response")
                         if chunk:
                             size += len(chunk)
                             if size > self.max_response_bytes:
@@ -122,17 +139,31 @@ class OpenMeteoClient:
                 result["error"] = exc
             finally:
                 if response is not None:
-                    response.close()
+                    try:
+                        response.close()
+                    except Exception:
+                        pass
                 result["completed_monotonic"] = time.monotonic()
         thread = threading.Thread(target=worker, daemon=True, name="open-meteo-request")
+        self._active_worker = thread
         thread.start()
         thread.join(max(0.0, deadline - time.monotonic()))
         if thread.is_alive() or result.get("completed_monotonic", float("inf")) > deadline:
+            cancel_event.set()
             response = response_ref.get("response")
             if response is not None:
-                response.close()
-                return {"error": TimeoutError("execution deadline exceeded during request or streaming response"), "response": {"status_code": response.status_code, "headers": dict(response.headers), "body": b""}}
-            return {"error": TimeoutError("execution deadline exceeded before response headers")}
+                try:
+                    response.close()
+                except Exception:
+                    pass
+            thread.join(0.05)
+            cleanup_status = "orphan_worker_alive_socket_cancel_unsupported" if thread.is_alive() else "closed"
+            if not thread.is_alive():
+                self._active_worker = None
+            if response is not None:
+                return {"error": TimeoutError("execution deadline exceeded during request or streaming response"), "response": {"status_code": response.status_code, "headers": dict(response.headers), "body": b""}, "cleanup_status": cleanup_status}
+            return {"error": TimeoutError("execution deadline exceeded before response headers"), "cleanup_status": cleanup_status}
+        self._active_worker = None
         return result
 
     def _wait(self, attempt: int, retry_after: float | None, deadline: float, record: dict[str, Any]) -> None:
@@ -145,7 +176,7 @@ class OpenMeteoClient:
             raise TimeoutError("required retry delay exceeds remaining execution deadline; deferred")
         time.sleep(delay)
 
-    def _fail(self, message: str, attempts: list[dict[str, Any]], code: str, status: str, http_status: int | None, exc: BaseException | None = None) -> Any:
+    def _fail(self, message: str, attempts: list[dict[str, Any]], code: str, status: str, http_status: int | None, exc: BaseException | None = None, *, cleanup_status: str | None = None) -> Any:
         latest = attempts[-1] if attempts else {}
         evidence = {
             "error_id": str(uuid.uuid4()), "error_code": code, "category": "operational", "severity": "error",
@@ -155,6 +186,8 @@ class OpenMeteoClient:
             "execution_status": status, "response_received": http_status is not None,
             "attempts": [dict(item) for item in attempts], "root_cause_status": "UNDETERMINED", "resolution_status": "OPEN",
         }
+        if cleanup_status is not None:
+            evidence["cleanup_status"] = cleanup_status
         if self.error_catalog:
             item = self.error_catalog.get("errors", {}).get(code)
             if item:

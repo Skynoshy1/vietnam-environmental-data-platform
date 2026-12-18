@@ -184,6 +184,41 @@ class LocalRawStorage:
             raise StorageError(f"multiple ACTIVE snapshots found for {logical_partition_id}")
         return active[0] if active else None
 
+    def set_active_pointer(self, logical_partition_id: str, snapshot_id: str) -> Path:
+        safe_id = logical_partition_id.replace("/", "__").replace(":", "_")
+        path = _contained(self.root, self.root / "active_pointers" / f"{safe_id}.json")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp = path.with_suffix(".tmp")
+        payload = {"logical_partition_id": logical_partition_id, "snapshot_id": snapshot_id, "updated_at_utc": datetime.now(timezone.utc).isoformat()}
+        with temp.open("w", encoding="utf-8") as stream:
+            json.dump(payload, stream, sort_keys=True, indent=2)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp, path)
+        return path
+
+    def get_active_pointer(self, logical_partition_id: str) -> str | None:
+        safe_id = logical_partition_id.replace("/", "__").replace(":", "_")
+        path = _contained(self.root, self.root / "active_pointers" / f"{safe_id}.json")
+        if not path.exists():
+            return None
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            return data.get("snapshot_id") if isinstance(data, dict) else None
+        except (OSError, json.JSONDecodeError):
+            return None
+
+    def record_audit_event(self, logical_partition_id: str, snapshot_id: str, event: str, details: dict[str, Any] | None = None) -> Path:
+        safe_id = logical_partition_id.replace("/", "__").replace(":", "_")
+        path = _contained(self.root, self.root / "audit" / f"{safe_id}.jsonl")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        entry = {"timestamp_utc": datetime.now(timezone.utc).isoformat(), "logical_partition_id": logical_partition_id, "snapshot_id": snapshot_id, "event": event, "details": details or {}}
+        with path.open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(entry, sort_keys=True) + "\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        return path
+
     def save_checkpoint(self, checkpoint: dict[str, Any]) -> Path:
         path = _contained(self.root, self.root / "checkpoints" / "open_meteo.json")
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -194,3 +229,15 @@ class LocalRawStorage:
             os.fsync(stream.fileno())
         os.replace(temp, path)
         return path
+
+    def load_checkpoint(self) -> dict[str, Any] | None:
+        path = _contained(self.root, self.root / "checkpoints" / "open_meteo.json")
+        if not path.exists():
+            return None
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise StorageError(f"corrupted checkpoint file: {path}") from exc
+        if not isinstance(data, dict) or not isinstance(data.get("partitions"), dict):
+            raise StorageError(f"invalid checkpoint structure: {path}")
+        return data

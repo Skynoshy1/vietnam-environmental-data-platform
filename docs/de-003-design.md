@@ -212,3 +212,13 @@ Residual limitations: the integration uses synthetic responses and injected clie
 - **Part 4:** reconcile dataset and produce validation report, license review evidence and technical gate recommendation.
 
 DE-003 remains **In Progress**, not Done. SRC-001 and SRC-002 remain **Conditional**. Live API validation, actual quotas, provider model identification, file/sample behavior, license interpretation for redistribution and full readiness remain pending.
+
+
+## Part 2B — Operational Hardening & Regression Evidence
+
+- **Status**: `DE-003` remains `In Progress`; `SRC-001` and `SRC-002` remain `Conditional` (offline verification only, no live Open-Meteo calls).
+- **Offline Test Suite**: 45/45 passed (100% pass rate) via `python -m pytest -q` (29 Part 2A tests + 16 Part 2B regression tests for REV-007 through REV-012).
+- **Dry-Run & CLI Safety**: `smoke_test` (1 partition, 168 records), `multi_location_test` (3 partitions, 2,160 records), and `historical_backfill` (36 partitions, 26,280 records) all passed with `network_accessed: false`; `--execute-live` remains blocked.
+- **Known Limitations**:
+  - **HTTP Cancellation**: Python `requests` / OS sockets do not support safe mid-flight socket cancellation from another thread; `OpenMeteoClient` closes the response if available, marks `cleanup_status`, and refuses to spawn new worker threads while an orphaned worker is still alive.
+  - **Multi-file Filesystem Atomicity**: `LocalRawStorage` uses atomic `os.replace` for `checkpoints/open_meteo.json` and `active_pointers/<partition>.json`, plus append-only `audit/<partition>.jsonl`, but multi-file updates across `response.json`, `manifest.json`, and `lifecycle/` are not an ACID database transaction.
