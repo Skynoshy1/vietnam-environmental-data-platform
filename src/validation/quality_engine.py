@@ -69,7 +69,9 @@ def validate_response(body: bytes, start: date, end_inclusive: date, variables: 
         not_evaluated("response envelope types invalid", tuple(f"DQ-{number:03}" for number in range(3, 13)))
         return result
     expected_hourly_keys = {"time", *variables}
-    result["checks"]["DQ-002"] = "PASS" if set(hourly) == expected_hourly_keys and set(units) == set(variables) else "FAIL"
+    unit_variable_keys = set(units) - {"time"}
+    time_unit_ok = ("time" not in units) or (isinstance(units.get("time"), str) and bool(units.get("time", "").strip()))
+    result["checks"]["DQ-002"] = "PASS" if set(hourly) == expected_hourly_keys and unit_variable_keys == set(variables) and time_unit_ok else "FAIL"
     if result["checks"]["DQ-002"] == "FAIL":
         errors.append({"code": "DQ_SCHEMA_UNEXPECTED", "rule_id": "DQ-002", "expected_hourly_fields": sorted(expected_hourly_keys), "observed_hourly_fields": sorted(hourly), "expected_unit_fields": sorted(variables), "observed_unit_fields": sorted(units), "root_cause_status": "UNDETERMINED"})
     times = hourly.get("time")
@@ -165,10 +167,20 @@ def sha256_bytes(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
+def _is_valid_metadata_value(value: Any) -> bool:
+    if value is None:
+        return False
+    if isinstance(value, str):
+        return bool(value.strip())
+    if isinstance(value, (list, dict)):
+        return len(value) > 0
+    return True
+
+
 def validate_integrity_and_provenance(raw: bytes, expected_sha256: str, manifest: dict[str, Any], required_metadata: set[str]) -> dict[str, Any]:
     actual_hash = sha256_bytes(raw)
     checksum_ok = bool(expected_sha256) and actual_hash == expected_sha256 and manifest.get("raw_sha256") == actual_hash and manifest.get("raw_file_size_bytes") == len(raw)
-    missing = sorted(required_metadata - manifest.keys())
+    missing = sorted(key for key in required_metadata if key not in manifest or not _is_valid_metadata_value(manifest.get(key)))
     return {"checks": {"DQ-010": "PASS" if checksum_ok else "FAIL", "DQ-012": "PASS" if not missing else "FAIL"}, "errors": ([{"code": "DQ_CHECKSUM_MISMATCH", "rule_id": "DQ-010", "expected": expected_sha256, "observed": actual_hash, "root_cause_status": "UNDETERMINED"}] if not checksum_ok else []) + ([{"code": "DQ_METADATA_MISSING", "rule_id": "DQ-012", "observed": missing, "root_cause_status": "UNDETERMINED"}] if missing else [])}
 
 

@@ -395,7 +395,7 @@ class OfflineIntegrationTests(unittest.TestCase):
             storage = LocalRawStorage(root)
             first = run_partition_workflow(config=config, phase="smoke_test", client=self.Client(config), storage=storage, retry_policy=retry, quality_policy=quality, error_catalog=catalog)
             partition = next(iter(first["checkpoint"]["partitions"]))
-            deferred = run_partition_workflow(config=config, phase="smoke_test", client=self.Client(config, changed=True), storage=storage, retry_policy=retry, quality_policy=quality, error_catalog=catalog)
+            deferred = run_partition_workflow(config=config, phase="smoke_test", client=self.Client(config, changed=True), storage=storage, retry_policy=retry, quality_policy=quality, error_catalog=catalog, mode="refresh")
             self.assertFalse(deferred["completion_gate"]["ready"])
             self.assertEqual(next(iter(deferred["checkpoint"]["partitions"].values()))["state"], "DEFERRED")
             self.assertEqual(storage.active_snapshot(partition)["state"], "ACTIVE")
