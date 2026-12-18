@@ -139,7 +139,7 @@ The gate regenerates expected work from the approved configuration and phase, th
 | TC-006 | Null values exceeding threshold | Per-variable fail above 1% | NOT EXECUTED in Part 2A |
 | TC-007 | Invalid relative humidity | DQ-007 range failure | NOT EXECUTED in Part 2A |
 | TC-008 | Unit mismatch | DQ-008 mismatch evidence | NOT EXECUTED in Part 2A |
-| TC-009 | Checksum mismatch | DQ-010 fails and artifact quarantined | NOT EXECUTED in Part 2A |
+| TC-009 | `test_tc009_checksum_mismatch_quarantines_and_blocks_completion` | PASS after fix - persisted `response.json` is reread and verified; mismatch emits DQ-010, quarantines the partition, leaves no active pointer, and the gate rejects it. The initial failing run confirmed the lifecycle/checkpoint activation defect described above. |
 | TC-010 | API timeout | Retry bounded and attempt logged | PASS: ClientRegressionTests.test_configured_timeout_base_class_retries_subclass |
 | TC-011 | HTTP 429 and Retry-After | Delay honored or deferred by deadline | PASS: ClientRegressionTests Retry-After minimum/defer tests |
 | TC-012 | HTTP 400 without retry | Single attempt; permanent error | NOT EXECUTED in Part 2A |
@@ -151,7 +151,7 @@ The gate regenerates expected work from the approved configuration and phase, th
 | TC-018 | Complete and valid 36-of-36 dataset | Gate passes only with all evidence and 26,280 records | NOT EXECUTED in Part 2A |
 | TC-019 | Configuration-driven threshold change | New config hash and traceable validation result | PASS: OfflineIntegrationTests.test_quality_policy_hash_is_traceable_and_changes_with_policy |
 | TC-020 | Interrupted file write | No active batch; partial artifact quarantined | NOT EXECUTED in Part 2A |
-| TC-021 | DNS resolution failure | Error classified; provider cause not asserted | NOT EXECUTED in Part 2A |
+| TC-021 | `test_tc021_dns_failure_is_classified_retried_and_preserves_evidence` | PASS after fix - nested `socket.gaierror` is classified as `OP_DNS_FAILURE`; both retry attempts remain in structured evidence. The initial failing run confirmed the misclassification finding. |
 | TC-022 | Connection timeout | Connect phase recorded, retry budget honored | NOT EXECUTED in Part 2A |
 | TC-023 | Read timeout | Read phase recorded, retry budget honored | NOT EXECUTED in Part 2A |
 | TC-024 | Empty response | OP_EMPTY_RESPONSE, quality NOT_EVALUATED | NOT EXECUTED in Part 2A |
@@ -238,7 +238,7 @@ At the DE-003 Part 2B corrective review commit, the offline suite comprised 59 t
 
 ## 17. Missing TC Scenario Verification (Branch `test/de-003-missing-scenarios`)
 
-Source commit: `15b5984a1b5eb96cf6cc3ab3f6ee41be636df786` (`origin/main`). The added tests use synthetic responses, fake sessions, and temporary local storage only. Current full-suite result: 77 passed, 2 failed; the two failures below are retained implementation findings and are not suppressed.
+Source commit: `15b5984a1b5eb96cf6cc3ab3f6ee41be636df786` (`origin/main`). The added tests use synthetic responses, fake sessions, and temporary local storage only. Initial full-suite run exposed the two findings below (77 passed, 2 failed); after the minimal corrections, final full-suite result is 79 passed, 0 failed.
 
 | TC | Regression test | Result and evidence |
 |---|---|---|
@@ -248,18 +248,18 @@ Source commit: `15b5984a1b5eb96cf6cc3ab3f6ee41be636df786` (`origin/main`). The a
 | TC-006 | `test_tc006_null_above_policy_threshold_fails` | PASS ? 2/168 exceeds configured threshold and fails. |
 | TC-007 | `test_tc007_humidity_outside_physical_range_fails` | PASS ? humidity 100.1 fails DQ-007. |
 | TC-008 | `test_tc008_unit_mismatch_fails` | PASS ? wrong temperature unit fails DQ-008. |
-| TC-009 | `test_tc009_checksum_mismatch_quarantines_and_blocks_completion` | FAIL ? post-persist raw tampering leaves checkpoint `COMPLETED` and lifecycle `ACTIVE`; pipeline validates captured bytes instead of rereading stored bytes. Completion Gate rejects the inconsistent artifact, but quarantine is not performed. Minimal fix: reread and checksum the persisted `response.json` before activation; on mismatch record DQ-010 and transition the pending snapshot to `QUARANTINED`. Keep this regression test as written. |
+| TC-009 | `test_tc009_checksum_mismatch_quarantines_and_blocks_completion` | PASS after fix - persisted `response.json` is reread and verified; mismatch emits DQ-010, quarantines the partition, leaves no active pointer, and the gate rejects it. The initial failing run confirmed the lifecycle/checkpoint activation defect described above. |
 | TC-012 | `test_tc012_http_400_is_not_retried` | PASS ? HTTP 400 returns after one attempt with retry eligibility false. |
 | TC-013 | `test_tc013_partition_local_failure_does_not_stop_independent_partitions` | PASS ? both other locations are attempted and accepted; incomplete dataset gate stays false. |
 | TC-014 | `test_rev009_fail_fast_stops_subsequent_requests_on_429` | PASS ? existing regression stops after systemic 429. |
 | TC-015 | `test_tc015_replay_one_partition_keeps_records_unique_and_gate_ready` | PASS ? selected replay runs once; 2,160 logical records remain unique and gate passes. |
 | TC-018 | `test_tc018_full_36_partition_acceptance_with_synthetic_data` | PASS ? 36 partitions and 26,280 unique records pass the disk-backed gate using synthetic fixtures only. |
 | TC-020 | `test_tc020_interrupted_snapshot_promotion_never_becomes_acceptable` | PASS ? injected atomic-promotion interruption leaves no ACTIVE snapshot or pointer; failed stage is quarantined and gate rejects. |
-| TC-021 | `test_tc021_dns_failure_is_classified_retried_and_preserves_evidence` | FAIL ? wrapped `socket.gaierror` is retried twice and evidence retained but classified as `OP_CONNECTION_RESET` instead of `OP_DNS_FAILURE`. Minimal fix: inspect nested `ConnectionError` causes/arguments for `socket.gaierror` before generic connection-reset mapping; retain this test. |
+| TC-021 | `test_tc021_dns_failure_is_classified_retried_and_preserves_evidence` | PASS after fix - nested `socket.gaierror` is classified as `OP_DNS_FAILURE`; both retry attempts remain in structured evidence. The initial failing run confirmed the misclassification finding. |
 | TC-022/023 | `test_tc023_connect_and_read_timeouts_retry_without_live_network` | PASS ? both ConnectTimeout and ReadTimeout retry once and capture HTTP 200. |
 | TC-024 | `test_tc024_empty_http_200_body_has_empty_response_classification` | PASS ? empty HTTP 200 is classified `OP_EMPTY_RESPONSE`; one attempt with zero retries. |
 | TC-025 | `test_tc025_persistent_503_exhausts_retry_budget_and_fails_fast` | PASS ? three attempts exhaust retry budget, fail-fast prevents subsequent partitions, completion remains false. |
 | TC-026 | `test_tc026_provider_recovery_preserves_completed_partition` | PASS ? resume preserves prior completed location, fetches two remaining locations, and passes gate. |
 | TC-027 | `test_tc027_missing_checkpoint_partition_is_refetched_without_gaps_or_duplicates` | PASS ? missing partition is refetched; exact 2,160-record set has no gaps or duplicates and gate passes. |
 
-TC-009 remains an integrity/quarantine blocker; TC-021 remains a diagnostic classification defect. TC-018 is synthetic acceptance coverage, not provider validation. No live API or external dataset was used.
+The two findings identified during the initial run were corrected and their regression tests now pass. TC-018 remains synthetic acceptance coverage, not provider validation. No live API or external dataset was used.

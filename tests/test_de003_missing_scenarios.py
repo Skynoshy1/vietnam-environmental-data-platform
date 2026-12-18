@@ -104,7 +104,7 @@ def test_tc009_checksum_mismatch_quarantines_and_blocks_completion(tmp_path: Pat
     assert any(error.get("rule_id") == "DQ-010" for error in result["errors"])
     assert storage.get_active_pointer(pid) is None
     assert not result["completion_gate"]["ready"]
-    assert "DQ_CHECKSUM_MISMATCH" in {entry["code"] for entry in result["errors"]}
+    assert "DQ_CHECKSUM_MISMATCH" in {entry.get("error_code") for entry in result["errors"]}
 
 
 def test_tc018_full_36_partition_acceptance_with_synthetic_data(tmp_path: Path):

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import random
+import socket
 import threading
 import time
 import uuid
@@ -196,6 +197,19 @@ class OpenMeteoClient:
 
     @staticmethod
     def _exception_code(exc: BaseException) -> str:
+        pending: list[BaseException] = [exc]
+        seen: set[int] = set()
+        while pending:
+            current = pending.pop()
+            if id(current) in seen:
+                continue
+            seen.add(id(current))
+            if isinstance(current, socket.gaierror):
+                return "OP_DNS_FAILURE"
+            pending.extend(value for value in current.args if isinstance(value, BaseException))
+            for nested in (current.__cause__, current.__context__, getattr(current, "reason", None)):
+                if isinstance(nested, BaseException):
+                    pending.append(nested)
         if isinstance(exc, requests.exceptions.SSLError): return "OP_TLS_FAILURE"
         if isinstance(exc, requests.exceptions.ConnectTimeout): return "OP_CONNECT_TIMEOUT"
         if isinstance(exc, (requests.exceptions.ReadTimeout, TimeoutError)): return "OP_READ_TIMEOUT"
