@@ -1,0 +1,20 @@
+schema_version: "1.0"
+policy_version: dq-1.0
+null_policy:
+  pass_ratio: 0.0
+  warning_max_ratio: 0.01
+  denominator: expected_hourly_positions
+variable_overrides: {}
+rules:
+  - {rule_id: DQ-001, name: valid_json, enabled: true, severity: error}
+  - {rule_id: DQ-002, name: required_fields_and_schema, enabled: true, severity: error}
+  - {rule_id: DQ-003, name: expected_timestamp_completeness, enabled: true, severity: error}
+  - {rule_id: DQ-004, name: timestamp_uniqueness, enabled: true, severity: error}
+  - {rule_id: DQ-005, name: null_value_detection, enabled: true, severity: policy}
+  - {rule_id: DQ-006, name: array_length_consistency, enabled: true, severity: error}
+  - {rule_id: DQ-007, name: numeric_types_and_valid_ranges, enabled: true, severity: error}
+  - {rule_id: DQ-008, name: expected_units, enabled: true, severity: error}
+  - {rule_id: DQ-009, name: temporal_consistency_and_timezone, enabled: true, severity: error}
+  - {rule_id: DQ-010, name: file_checksum_integrity, enabled: true, severity: error}
+  - {rule_id: DQ-011, name: spatial_coordinate_validation, enabled: true, severity: warning}
+  - {rule_id: DQ-012, name: required_provenance_metadata, enabled: true, severity: error}

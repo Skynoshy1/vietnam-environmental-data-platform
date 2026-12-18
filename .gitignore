@@ -1,5 +1,6 @@
 # Local datasets
-data/
+/data/*
+!/data/.gitkeep
 
 # Environment variables
 .env

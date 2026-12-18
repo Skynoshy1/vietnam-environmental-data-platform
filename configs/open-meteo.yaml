@@ -1,0 +1,59 @@
+schema_version: "1.0"
+source:
+  source_id: SRC-001
+  provider: Open-Meteo
+  endpoint: https://archive-api.open-meteo.com/v1/archive
+  access: public_non_commercial
+  model: era5
+  granularity: hourly
+  timezone: UTC
+  response_format: json
+  request_units: {temperature_unit: celsius, wind_speed_unit: kmh, precipitation_unit: mm}
+  license: CC-BY-4.0
+  source_reference: https://open-meteo.com/en/docs/historical-weather-api
+locations:
+  - location_id: LOC-001
+    city: Hanoi
+    latitude: 21.0285
+    longitude: 105.8542
+  - location_id: LOC-002
+    city: Da Nang
+    latitude: 16.0544
+    longitude: 108.2022
+  - location_id: LOC-003
+    city: Ho Chi Minh City
+    latitude: 10.8231
+    longitude: 106.6297
+variables:
+  temperature_2m: {unit: "°C", physical_min: null, physical_max: null}
+  relative_humidity_2m: {unit: "%", physical_min: 0, physical_max: 100}
+  precipitation: {unit: mm, physical_min: 0, physical_max: null}
+  wind_speed_10m: {unit: "km/h", physical_min: 0, physical_max: null}
+  wind_direction_10m: {unit: "°", physical_min: 0, physical_max: 360}
+  surface_pressure: {unit: hPa, physical_min: null, physical_max: null}
+  cloud_cover: {unit: "%", physical_min: 0, physical_max: 100}
+  shortwave_radiation: {unit: "W/m²", physical_min: 0, physical_max: null}
+date_range:
+  start: "2025-01-01"
+  end: "2025-12-31"
+phases:
+  smoke_test: {locations: [LOC-001], start: "2025-01-01", days: 7, expected_records: 168}
+  multi_location_test: {locations: [LOC-001, LOC-002, LOC-003], start: "2025-01-01", days: 30, expected_records: 2160}
+  historical_backfill: {partition: monthly, locations: [LOC-001, LOC-002, LOC-003]}
+storage:
+  root: data/raw
+  source_path: open_meteo/historical
+  quarantine_path: data/quarantine/open_meteo
+  runtime_path: data/runtime/open_meteo
+limits:
+  max_response_bytes: 16777216
+  execution_deadline_seconds: 900
+quality:
+  policy_version: dq-1.0
+  config_hash_algorithm: sha256
+  max_spatial_distance_km: null
+  spatial_threshold_status: pending_evidence
+
+scope_approval:
+  approval_id: DE003-APPROVED-SCOPE-2025-V1
+  approved_scope_sha256: 6317addfddf118370c6fa676e504b15495ac883350fc572ab23a563759894920

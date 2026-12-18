@@ -69,7 +69,7 @@ Establish the project foundation, verify data source feasibility, understand rea
 | ------- | ----------------------------------------- | -------- | ----------- |
 | DE-001  | Project Initialization                    | P0       | Done        |
 | DE-002  | Data Source Registry                      | P0       | Done        |
-| DE-003  | Open-Meteo API Validation                 | P0       | To Do       |
+| DE-003  | Open-Meteo API Validation                 | P0       | In Progress |
 | DE-004  | Geofabrik Data Validation                 | P0       | To Do       |
 | DE-005  | Data Profiling                            | P1       | To Do       |
 | DE-006  | Data Collection Scope & Frequency         | P1       | To Do       |
@@ -152,7 +152,9 @@ Establish the project foundation, verify data source feasibility, understand rea
 - [ ] Test basic timeout and error handling.
 - [ ] Document API limitations.
 
-**Status:** To Do
+**Implementation Notes (Parts 1 and 2A):** Core configuration and components are implemented; Part 2A is In Review for independent technical review. Selected offline regression tests cover exact completion evidence, HTTP retry/deadline behavior, data quality/provenance, lifecycle selection, scope approval and synthetic integration. Remaining TC cases, live API validation and licensing review are pending. No live API calls or dataset downloads have been executed.
+
+**Status:** In Progress
 
 ### DE-004 — Geofabrik Data Validation
 
