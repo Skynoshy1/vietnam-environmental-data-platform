@@ -234,4 +234,32 @@ DE-003 remains **In Progress**, not Done. SRC-001 and SRC-002 remain **Condition
 | REV-005: caller deadline | `tests/test_de003_part2b.py::test_rev008_caller_deadline_is_hard_even_when_close_blocks` | PASS ? pre-header and stream cases return within measured hard deadline tolerance; cleanup is asynchronous |
 | REV-006: metadata field schema | `tests/test_de003_part2b.py::test_rev012_metadata_field_schema_rejects_wrong_types_and_nonfinite_values` | PASS ? scalar type, boolean-as-number, NaN and infinity rejection; valid scalar controls pass |
 
-The current offline suite comprises 59 tests after these additions. The original TC-003?TC-009, TC-012?TC-015, TC-018, TC-020?TC-027 remain NOT EXECUTED as individually specified scenarios (some failure classes now have narrower regression coverage above). TC-001, TC-002, TC-010, TC-011, TC-016, TC-017 and TC-019 have existing test evidence; TC-028 is additionally covered by explicit caller elapsed-time assertions. No full 36-partition acceptance run or live/provider validation was performed.
+At the DE-003 Part 2B corrective review commit, the offline suite comprised 59 tests. The original TC-003?TC-009, TC-012?TC-015, TC-018, TC-020?TC-027 remain NOT EXECUTED as individually specified scenarios (some failure classes now have narrower regression coverage above). TC-001, TC-002, TC-010, TC-011, TC-016, TC-017 and TC-019 have existing test evidence; TC-028 is additionally covered by explicit caller elapsed-time assertions. No full 36-partition acceptance run or live/provider validation was performed.
+
+## 17. Missing TC Scenario Verification (Branch `test/de-003-missing-scenarios`)
+
+Source commit: `15b5984a1b5eb96cf6cc3ab3f6ee41be636df786` (`origin/main`). The added tests use synthetic responses, fake sessions, and temporary local storage only. Current full-suite result: 77 passed, 2 failed; the two failures below are retained implementation findings and are not suppressed.
+
+| TC | Regression test | Result and evidence |
+|---|---|---|
+| TC-003 | `test_tc003_duplicate_timestamps_fail_uniqueness` | PASS ? DQ-003 and DQ-004 fail for duplicated timestamp fixture. |
+| TC-004 | `test_tc004_missing_timestamp_reports_exact_shortfall` | PASS ? exact missing timestamp and count reported. |
+| TC-005 | `test_tc005_null_below_policy_threshold_is_warning` | PASS ? 1/168 null ratio produces WARNING. |
+| TC-006 | `test_tc006_null_above_policy_threshold_fails` | PASS ? 2/168 exceeds configured threshold and fails. |
+| TC-007 | `test_tc007_humidity_outside_physical_range_fails` | PASS ? humidity 100.1 fails DQ-007. |
+| TC-008 | `test_tc008_unit_mismatch_fails` | PASS ? wrong temperature unit fails DQ-008. |
+| TC-009 | `test_tc009_checksum_mismatch_quarantines_and_blocks_completion` | FAIL ? post-persist raw tampering leaves checkpoint `COMPLETED` and lifecycle `ACTIVE`; pipeline validates captured bytes instead of rereading stored bytes. Completion Gate rejects the inconsistent artifact, but quarantine is not performed. Minimal fix: reread and checksum the persisted `response.json` before activation; on mismatch record DQ-010 and transition the pending snapshot to `QUARANTINED`. Keep this regression test as written. |
+| TC-012 | `test_tc012_http_400_is_not_retried` | PASS ? HTTP 400 returns after one attempt with retry eligibility false. |
+| TC-013 | `test_tc013_partition_local_failure_does_not_stop_independent_partitions` | PASS ? both other locations are attempted and accepted; incomplete dataset gate stays false. |
+| TC-014 | `test_rev009_fail_fast_stops_subsequent_requests_on_429` | PASS ? existing regression stops after systemic 429. |
+| TC-015 | `test_tc015_replay_one_partition_keeps_records_unique_and_gate_ready` | PASS ? selected replay runs once; 2,160 logical records remain unique and gate passes. |
+| TC-018 | `test_tc018_full_36_partition_acceptance_with_synthetic_data` | PASS ? 36 partitions and 26,280 unique records pass the disk-backed gate using synthetic fixtures only. |
+| TC-020 | `test_tc020_interrupted_snapshot_promotion_never_becomes_acceptable` | PASS ? injected atomic-promotion interruption leaves no ACTIVE snapshot or pointer; failed stage is quarantined and gate rejects. |
+| TC-021 | `test_tc021_dns_failure_is_classified_retried_and_preserves_evidence` | FAIL ? wrapped `socket.gaierror` is retried twice and evidence retained but classified as `OP_CONNECTION_RESET` instead of `OP_DNS_FAILURE`. Minimal fix: inspect nested `ConnectionError` causes/arguments for `socket.gaierror` before generic connection-reset mapping; retain this test. |
+| TC-022/023 | `test_tc023_connect_and_read_timeouts_retry_without_live_network` | PASS ? both ConnectTimeout and ReadTimeout retry once and capture HTTP 200. |
+| TC-024 | `test_tc024_empty_http_200_body_has_empty_response_classification` | PASS ? empty HTTP 200 is classified `OP_EMPTY_RESPONSE`; one attempt with zero retries. |
+| TC-025 | `test_tc025_persistent_503_exhausts_retry_budget_and_fails_fast` | PASS ? three attempts exhaust retry budget, fail-fast prevents subsequent partitions, completion remains false. |
+| TC-026 | `test_tc026_provider_recovery_preserves_completed_partition` | PASS ? resume preserves prior completed location, fetches two remaining locations, and passes gate. |
+| TC-027 | `test_tc027_missing_checkpoint_partition_is_refetched_without_gaps_or_duplicates` | PASS ? missing partition is refetched; exact 2,160-record set has no gaps or duplicates and gate passes. |
+
+TC-009 remains an integrity/quarantine blocker; TC-021 remains a diagnostic classification defect. TC-018 is synthetic acceptance coverage, not provider validation. No live API or external dataset was used.
