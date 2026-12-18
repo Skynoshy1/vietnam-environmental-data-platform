@@ -263,3 +263,15 @@ Source commit: `15b5984a1b5eb96cf6cc3ab3f6ee41be636df786` (`origin/main`). The a
 | TC-027 | `test_tc027_missing_checkpoint_partition_is_refetched_without_gaps_or_duplicates` | PASS ? missing partition is refetched; exact 2,160-record set has no gaps or duplicates and gate passes. |
 
 The two findings identified during the initial run were corrected and their regression tests now pass. TC-018 remains synthetic acceptance coverage, not provider validation. No live API or external dataset was used.
+
+## 18. Part 3 Controlled Live Smoke Runner (Implemented, Not Executed)
+
+The CLI remains dry-run by default. Live execution requires both `--execute-live` and an explicit `--phase smoke_test`; the runner rejects other phases, a changed phase configuration, or a plan other than LOC-001 / Hanoi / 2025-01-01 through 2025-01-07 / 168 timestamps before constructing the HTTP client. It uses the configured Open-Meteo endpoint, existing retry policy, the tighter configured execution deadline, configured maximum response size, local raw storage, quality/provenance checks, persisted manifest/checkpoint, quarantine and the disk-backed Completion Gate. Output summarizes status and error IDs/codes without printing response bodies, request payloads or exception text. If the final gate rejects after activation, the committed activation journal is used to roll back lifecycle/pointer state and the checkpoint is marked FAILED.
+
+After independent review and authorization, the exact command from the repository root is:
+
+```powershell
+python scripts/validate_open_meteo.py --execute-live --phase smoke_test
+```
+
+No live request was made while implementing or testing this runner. Part 3 technical acceptance, provider behavior, actual quota behavior and the source licensing review remain pending.
