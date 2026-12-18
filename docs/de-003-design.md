@@ -127,38 +127,38 @@ Lifecycle transitions are audited and validated. A newer snapshot with changed o
 
 The gate regenerates expected work from the approved configuration and phase, then reconciles partitions, states, exact hourly timestamp sets, accepted snapshots, unique records, quality statuses, provenance and integrity. Historical-backfill readiness is fail-closed unless all 36 partitions and 26,280 expected unique location/timestamp records are represented; phase A/B gates use their own approved plan. No unexpected records may exist, mandatory checks must pass (policy warnings are allowed), every manifest/checksum must validate, and blocking incidents must be resolved. Execution success alone is not readiness. Missing evidence produces `ready=false`.
 
-## 12. Planned Test Scenarios and Part 2A Evidence
+## 12. Planned Test Scenarios and Current Verification Results
 
-| ID | Scenario | Verification evidence planned | Part 2A result |
+| ID | Scenario | Verification evidence planned | Current offline result |
 |---|---|---|---|
-| TC-001 | Valid API response | Mock JSON passes required checks | PASS: OfflineIntegrationTests.test_composed_success_and_failed_synthetic_fixture |
-| TC-002 | Invalid JSON | DQ-001 fail, dependent checks not evaluated | PASS: QualityRegressionTests.test_invalid_json_and_unhashable_timestamp_become_structured_failures |
-| TC-003 | Duplicate timestamps | DQ-004 identifies duplicates | NOT EXECUTED in Part 2A |
-| TC-004 | Missing timestamps | DQ-003 reports exact missing set | NOT EXECUTED in Part 2A |
-| TC-005 | Null values within threshold | Per-variable warning at or below 1% | NOT EXECUTED in Part 2A |
-| TC-006 | Null values exceeding threshold | Per-variable fail above 1% | NOT EXECUTED in Part 2A |
-| TC-007 | Invalid relative humidity | DQ-007 range failure | NOT EXECUTED in Part 2A |
-| TC-008 | Unit mismatch | DQ-008 mismatch evidence | NOT EXECUTED in Part 2A |
-| TC-009 | Checksum mismatch | DQ-010 fails and artifact quarantined | NOT EXECUTED in Part 2A |
-| TC-010 | API timeout | Retry bounded and attempt logged | PASS: ClientRegressionTests.test_configured_timeout_base_class_retries_subclass |
-| TC-011 | HTTP 429 and Retry-After | Delay honored or deferred by deadline | PASS: ClientRegressionTests Retry-After minimum/defer tests |
-| TC-012 | HTTP 400 without retry | Single attempt; permanent error | NOT EXECUTED in Part 2A |
-| TC-013 | Confirmed local partition failure | Other independent safe partitions may continue | NOT EXECUTED in Part 2A |
-| TC-014 | Systemic failure | Fail Fast; no additional partitions run | NOT EXECUTED in Part 2A |
-| TC-015 | Idempotent partition replay | No duplicate selected logical records | NOT EXECUTED in Part 2A |
-| TC-016 | Changed snapshot content | Both versions retained; explicit selection required | PASS: OfflineIntegrationTests.test_changed_weather_snapshot_stays_pending_until_explicit_selection |
-| TC-017 | Incomplete 35-of-36 dataset | Completion Gate fails with one missing partition | PASS: GateRegressionTests.test_missing_one_of_36_partitions_fails_gate |
-| TC-018 | Complete and valid 36-of-36 dataset | Gate passes only with all evidence and 26,280 records | NOT EXECUTED in Part 2A |
-| TC-019 | Configuration-driven threshold change | New config hash and traceable validation result | PASS: OfflineIntegrationTests.test_quality_policy_hash_is_traceable_and_changes_with_policy |
-| TC-020 | Interrupted file write | No active batch; partial artifact quarantined | NOT EXECUTED in Part 2A |
-| TC-021 | DNS resolution failure | Error classified; provider cause not asserted | NOT EXECUTED in Part 2A |
-| TC-022 | Connection timeout | Connect phase recorded, retry budget honored | NOT EXECUTED in Part 2A |
-| TC-023 | Read timeout | Read phase recorded, retry budget honored | NOT EXECUTED in Part 2A |
-| TC-024 | Empty response | OP_EMPTY_RESPONSE, quality NOT_EVALUATED | NOT EXECUTED in Part 2A |
-| TC-025 | Persistent provider unavailability | Bounded exhaustion and source pause | NOT EXECUTED in Part 2A |
-| TC-026 | Provider recovery | Resume from checkpoint without replaying unaffected accepted work | NOT EXECUTED in Part 2A |
-| TC-027 | Checkpoint recovery without gaps or logical duplicates | Reconcile partition and timestamp sets | NOT EXECUTED in Part 2A |
-| TC-028 | Overall execution deadline exceeded | Stop/defer; do not exceed configured retry budget | PASS: ClientRegressionTests.test_deadline_bounds_blocked_stream |
+| TC-001 | Valid API response | Mock JSON passes required checks | PASS: `OfflineIntegrationTests.test_composed_success_and_failed_synthetic_fixture` (synthetic integration) |
+| TC-002 | Invalid JSON | DQ-001 fail, dependent checks not evaluated | PASS: `QualityRegressionTests.test_invalid_json_and_unhashable_timestamp_become_structured_failures` |
+| TC-003 | Duplicate timestamps | DQ-004 identifies duplicates | PASS: `test_tc003_duplicate_timestamps_fail_uniqueness` |
+| TC-004 | Missing timestamps | DQ-003 reports exact missing set | PASS: `test_tc004_missing_timestamp_reports_exact_shortfall` |
+| TC-005 | Null values within threshold | Per-variable warning at or below 1% | PASS: `test_tc005_null_below_policy_threshold_is_warning` |
+| TC-006 | Null values exceeding threshold | Per-variable fail above 1% | PASS: `test_tc006_null_above_policy_threshold_fails` |
+| TC-007 | Invalid relative humidity | DQ-007 range failure | PASS: `test_tc007_humidity_outside_physical_range_fails` |
+| TC-008 | Unit mismatch | DQ-008 mismatch evidence | PASS: `test_tc008_unit_mismatch_fails` |
+| TC-009 | Checksum mismatch | PASS: `test_tc009_checksum_mismatch_quarantines_and_blocks_completion` |
+| TC-010 | API timeout | Retry bounded and attempt logged | PASS: `ClientRegressionTests.test_configured_timeout_base_class_retries_subclass` |
+| TC-011 | HTTP 429 and Retry-After | Delay honored or deferred by deadline | PASS: `ClientRegressionTests.test_retry_after_is_minimum_even_with_jitter`; deadline defer covered separately |
+| TC-012 | HTTP 400 without retry | Single attempt; permanent error | PASS: `test_tc012_http_400_is_not_retried` |
+| TC-013 | Confirmed local partition failure | Other independent safe partitions may continue | PASS: `test_tc013_partition_local_failure_does_not_stop_independent_partitions` |
+| TC-014 | Systemic failure | Fail Fast; no additional partitions run | PASS: `test_rev009_fail_fast_stops_subsequent_requests_on_429` |
+| TC-015 | Idempotent partition replay | No duplicate selected logical records | PASS: `test_tc015_replay_one_partition_keeps_records_unique_and_gate_ready` |
+| TC-016 | Changed snapshot content | Both versions retained; explicit selection required | PASS: `OfflineIntegrationTests.test_changed_weather_snapshot_stays_pending_until_explicit_selection` |
+| TC-017 | Incomplete 35-of-36 dataset | Completion Gate fails with one missing partition | PASS: `GateRegressionTests.test_missing_one_of_36_partitions_fails_gate` |
+| TC-018 | Complete and valid 36-of-36 dataset | Gate passes only with all evidence and 26,280 records | PASS: `test_tc018_full_36_partition_acceptance_with_synthetic_data` (synthetic only) |
+| TC-019 | Configuration-driven threshold change | New config hash and traceable validation result | PASS: `OfflineIntegrationTests.test_quality_policy_hash_is_traceable_and_changes_with_policy` |
+| TC-020 | Interrupted file write | No active batch; partial artifact quarantined | PASS: `test_tc020_interrupted_snapshot_promotion_never_becomes_acceptable` |
+| TC-021 | DNS resolution failure | PASS: `test_tc021_dns_failure_is_classified_retried_and_preserves_evidence` |
+| TC-022 | Connection timeout | Connect phase recorded, retry budget honored | PASS: ConnectTimeout case in `test_tc023_connect_and_read_timeouts_retry_without_live_network` |
+| TC-023 | Read timeout | Read phase recorded, retry budget honored | PASS: ReadTimeout case in `test_tc023_connect_and_read_timeouts_retry_without_live_network` |
+| TC-024 | Empty response | OP_EMPTY_RESPONSE, quality NOT_EVALUATED | PASS: `test_tc024_empty_http_200_body_has_empty_response_classification` |
+| TC-025 | Persistent provider unavailability | Bounded exhaustion and source pause | PASS: `test_tc025_persistent_503_exhausts_retry_budget_and_fails_fast` |
+| TC-026 | Provider recovery | Resume from checkpoint without replaying unaffected accepted work | PASS: `test_tc026_provider_recovery_preserves_completed_partition` |
+| TC-027 | Checkpoint recovery without gaps or logical duplicates | Reconcile partition and timestamp sets | PASS: `test_tc027_missing_checkpoint_partition_is_refetched_without_gaps_or_duplicates` |
+| TC-028 | Overall execution deadline exceeded | Stop/defer; do not exceed configured retry budget | PASS: `test_rev008_caller_deadline_is_hard_even_when_close_blocks` and `ClientRegressionTests.test_deadline_bounds_blocked_stream` |
 
 ## 13. Acceptance Criteria Traceability
 
@@ -234,4 +234,32 @@ DE-003 remains **In Progress**, not Done. SRC-001 and SRC-002 remain **Condition
 | REV-005: caller deadline | `tests/test_de003_part2b.py::test_rev008_caller_deadline_is_hard_even_when_close_blocks` | PASS ? pre-header and stream cases return within measured hard deadline tolerance; cleanup is asynchronous |
 | REV-006: metadata field schema | `tests/test_de003_part2b.py::test_rev012_metadata_field_schema_rejects_wrong_types_and_nonfinite_values` | PASS ? scalar type, boolean-as-number, NaN and infinity rejection; valid scalar controls pass |
 
-The current offline suite comprises 59 tests after these additions. The original TC-003?TC-009, TC-012?TC-015, TC-018, TC-020?TC-027 remain NOT EXECUTED as individually specified scenarios (some failure classes now have narrower regression coverage above). TC-001, TC-002, TC-010, TC-011, TC-016, TC-017 and TC-019 have existing test evidence; TC-028 is additionally covered by explicit caller elapsed-time assertions. No full 36-partition acceptance run or live/provider validation was performed.
+At the DE-003 Part 2B corrective review commit, the offline suite comprised 59 tests. The original TC-003?TC-009, TC-012?TC-015, TC-018, TC-020?TC-027 remain NOT EXECUTED as individually specified scenarios (some failure classes now have narrower regression coverage above). TC-001, TC-002, TC-010, TC-011, TC-016, TC-017 and TC-019 have existing test evidence; TC-028 is additionally covered by explicit caller elapsed-time assertions. No full 36-partition acceptance run or live/provider validation was performed.
+
+## 17. Missing TC Scenario Verification (Branch `test/de-003-missing-scenarios`)
+
+Source commit: `15b5984a1b5eb96cf6cc3ab3f6ee41be636df786` (`origin/main`). The added tests use synthetic responses, fake sessions, and temporary local storage only. Initial full-suite run exposed the two findings below (77 passed, 2 failed); after the minimal corrections, final full-suite result is 79 passed, 0 failed.
+
+| TC | Regression test | Result and evidence |
+|---|---|---|
+| TC-003 | `test_tc003_duplicate_timestamps_fail_uniqueness` | PASS ? DQ-003 and DQ-004 fail for duplicated timestamp fixture. |
+| TC-004 | `test_tc004_missing_timestamp_reports_exact_shortfall` | PASS ? exact missing timestamp and count reported. |
+| TC-005 | `test_tc005_null_below_policy_threshold_is_warning` | PASS ? 1/168 null ratio produces WARNING. |
+| TC-006 | `test_tc006_null_above_policy_threshold_fails` | PASS ? 2/168 exceeds configured threshold and fails. |
+| TC-007 | `test_tc007_humidity_outside_physical_range_fails` | PASS ? humidity 100.1 fails DQ-007. |
+| TC-008 | `test_tc008_unit_mismatch_fails` | PASS ? wrong temperature unit fails DQ-008. |
+| TC-009 | Checksum mismatch | PASS after fix - persisted `response.json` is reread and verified; mismatch emits DQ-010, quarantines the partition, leaves no active pointer, and the gate rejects it. The initial failing run confirmed the lifecycle/checkpoint activation defect described above. |
+| TC-012 | `test_tc012_http_400_is_not_retried` | PASS ? HTTP 400 returns after one attempt with retry eligibility false. |
+| TC-013 | `test_tc013_partition_local_failure_does_not_stop_independent_partitions` | PASS ? both other locations are attempted and accepted; incomplete dataset gate stays false. |
+| TC-014 | `test_rev009_fail_fast_stops_subsequent_requests_on_429` | PASS ? existing regression stops after systemic 429. |
+| TC-015 | `test_tc015_replay_one_partition_keeps_records_unique_and_gate_ready` | PASS ? selected replay runs once; 2,160 logical records remain unique and gate passes. |
+| TC-018 | `test_tc018_full_36_partition_acceptance_with_synthetic_data` | PASS ? 36 partitions and 26,280 unique records pass the disk-backed gate using synthetic fixtures only. |
+| TC-020 | `test_tc020_interrupted_snapshot_promotion_never_becomes_acceptable` | PASS ? injected atomic-promotion interruption leaves no ACTIVE snapshot or pointer; failed stage is quarantined and gate rejects. |
+| TC-021 | DNS resolution failure | PASS after fix - nested `socket.gaierror` is classified as `OP_DNS_FAILURE`; both retry attempts remain in structured evidence. The initial failing run confirmed the misclassification finding. |
+| TC-022/023 | `test_tc023_connect_and_read_timeouts_retry_without_live_network` | PASS ? both ConnectTimeout and ReadTimeout retry once and capture HTTP 200. |
+| TC-024 | `test_tc024_empty_http_200_body_has_empty_response_classification` | PASS ? empty HTTP 200 is classified `OP_EMPTY_RESPONSE`; one attempt with zero retries. |
+| TC-025 | `test_tc025_persistent_503_exhausts_retry_budget_and_fails_fast` | PASS ? three attempts exhaust retry budget, fail-fast prevents subsequent partitions, completion remains false. |
+| TC-026 | `test_tc026_provider_recovery_preserves_completed_partition` | PASS ? resume preserves prior completed location, fetches two remaining locations, and passes gate. |
+| TC-027 | `test_tc027_missing_checkpoint_partition_is_refetched_without_gaps_or_duplicates` | PASS ? missing partition is refetched; exact 2,160-record set has no gaps or duplicates and gate passes. |
+
+The two findings identified during the initial run were corrected and their regression tests now pass. TC-018 remains synthetic acceptance coverage, not provider validation. No live API or external dataset was used.

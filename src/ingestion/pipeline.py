@@ -138,8 +138,12 @@ def run_partition_workflow(*, config: dict[str, Any], phase: str, client: Any, s
             checkpoint["partitions"][plan.logical_partition_id] = {"state": "FAILED", "quality_status": quality["status"], "batch_id": batch_id, "error_evidence": record}
             storage.save_checkpoint(checkpoint)
             continue
+        try:
+            persisted_raw = (Path(persisted["snapshot_path"]) / persisted.get("raw_file", "response.json")).read_bytes()
+        except OSError:
+            persisted_raw = b""
         integrity = validate_integrity_and_provenance(
-            captured.body, persisted["raw_sha256"], persisted,
+            persisted_raw, persisted["raw_sha256"], persisted,
             {"source_id", "provider", "batch_id", "logical_partition_id", "location_id", "requested_model", "request_parameters", "requested_start_date", "requested_end_date", "extracted_at_utc", "http_status", "attempt_count", "execution_status", "data_quality_status", "quality_policy_version", "quality_policy_sha256", "configuration_sha256", "license", "source_reference", "raw_file", "raw_file_relative_path", "raw_file_size_bytes", "raw_sha256"},
         )
         quality["checks"].update(integrity["checks"])
