@@ -78,6 +78,8 @@ class LocalRawStorage:
             payload = {}
         hourly = payload.get("hourly", {}) if isinstance(payload, dict) else {}
         timestamps = hourly.get("time", []) if isinstance(hourly, dict) else []
+        if not isinstance(timestamps, list):
+            timestamps = []
         metrics = quality.get("metrics", {})
         return {
             "manifest_schema_version": "1.0",
@@ -108,7 +110,7 @@ class LocalRawStorage:
             "actual_timestamp_count": len(timestamps),
             "unique_timestamp_count": metrics.get("unique_timestamp_count"),
             "missing_timestamp_count": metrics.get("missing_timestamp_count"),
-            "duplicate_timestamp_count": max(0, len(timestamps) - len(set(timestamps))) if isinstance(timestamps, list) and all(isinstance(value, str) for value in timestamps) else None,
+            "duplicate_timestamp_count": max(0, len(timestamps) - len(set(timestamps))) if all(isinstance(value, str) for value in timestamps) else None,
             "null_counts_by_variable": metrics.get("null_counts", {}),
             "null_ratios_by_variable": metrics.get("null_ratios", {}),
             "execution_status": "RESPONSE_CAPTURED",
@@ -141,6 +143,10 @@ class LocalRawStorage:
         path.parent.mkdir(parents=True, exist_ok=True)
         current = json.loads(path.read_text(encoding="utf-8"))["state"] if path.exists() else None
         transitions = {None: {"PENDING", "QUARANTINED", "REJECTED"}, "PENDING": {"ACTIVE", "QUARANTINED", "REJECTED"}, "ACTIVE": {"SUPERSEDED", "QUARANTINED"}, "SUPERSEDED": set(), "QUARANTINED": set(), "REJECTED": set()}
+        if metadata.get("rollback_activation_id") and current == "ACTIVE" and target == "REJECTED":
+            transitions["ACTIVE"].add("REJECTED")
+        if metadata.get("rollback_activation_id") and current == "SUPERSEDED" and target == "ACTIVE":
+            transitions["SUPERSEDED"].add("ACTIVE")
         if target not in transitions[current]:
             raise StorageError(f"invalid lifecycle transition {current!r} -> {target!r}")
         if target == "ACTIVE":
@@ -172,6 +178,7 @@ class LocalRawStorage:
         return self.transition_lifecycle(logical_partition_id, snapshot_id, state, metadata)
 
     def active_snapshot(self, logical_partition_id: str) -> dict[str, Any] | None:
+        self.recover_pending_activations()
         folder = _contained(self.root, self.root / "lifecycle" / logical_partition_id)
         if not folder.exists():
             return None
@@ -183,6 +190,121 @@ class LocalRawStorage:
         if len(active) > 1:
             raise StorageError(f"multiple ACTIVE snapshots found for {logical_partition_id}")
         return active[0] if active else None
+
+    def _activation_journal_path(self, logical_partition_id: str) -> Path:
+        safe_id = logical_partition_id.replace("/", "__").replace(":", "_")
+        return _contained(self.root, self.root / "activation_transactions" / f"{safe_id}.json")
+
+    def _write_activation_journal(self, journal: dict[str, Any]) -> None:
+        path = self._activation_journal_path(journal["logical_partition_id"])
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp = path.with_suffix(".tmp")
+        if temp.exists():
+            temp.unlink()
+        with temp.open("x", encoding="utf-8") as stream:
+            json.dump(journal, stream, sort_keys=True, indent=2)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp, path)
+
+    def activate_snapshot(self, logical_partition_id: str, snapshot_id: str, metadata: dict[str, Any], *, previous_snapshot_id: str | None, explicitly_approved: bool = False) -> None:
+        """Activate with a durable journal; failures roll back pointer and lifecycle state."""
+        self.recover_pending_activations()
+        operation_id = str(uuid.uuid4())
+        journal = {
+            "schema_version": "1.0", "operation_id": operation_id,
+            "logical_partition_id": logical_partition_id, "new_snapshot_id": snapshot_id,
+            "previous_snapshot_id": previous_snapshot_id, "phase": "PREPARED",
+            "created_at_utc": datetime.now(timezone.utc).isoformat(),
+        }
+        if previous_snapshot_id:
+            previous_path = _contained(self.root, self.root / "lifecycle" / logical_partition_id / f"{previous_snapshot_id}.json")
+            if not previous_path.exists():
+                raise StorageError("previous snapshot lifecycle record is missing")
+            journal["previous_lifecycle_record"] = json.loads(previous_path.read_text(encoding="utf-8"))
+        journal_path = self._activation_journal_path(logical_partition_id)
+        if journal_path.exists():
+            try:
+                prior_journal = json.loads(journal_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise StorageError(f"corrupted activation journal exists: {journal_path}") from exc
+            if prior_journal.get("phase") not in {"COMMITTED", "ROLLED_BACK"}:
+                raise StorageError(f"unresolved activation journal exists: {journal_path}")
+        self._write_activation_journal(journal)
+        try:
+            self.transition_lifecycle(logical_partition_id, snapshot_id, "ACTIVE", metadata, explicit_approval=explicitly_approved)
+            journal["phase"] = "NEW_ACTIVE"
+            self._write_activation_journal(journal)
+            self.set_active_pointer(logical_partition_id, snapshot_id)
+            journal["phase"] = "POINTER_SWAPPED"
+            self._write_activation_journal(journal)
+            if previous_snapshot_id and previous_snapshot_id != snapshot_id:
+                self.transition_lifecycle(
+                    logical_partition_id, previous_snapshot_id, "SUPERSEDED",
+                    {"replacement_snapshot_id": snapshot_id, "identical_weather_content": metadata.get("identical_weather_content", False), "activation_operation_id": operation_id},
+                    explicit_approval=explicitly_approved or metadata.get("identical_weather_content") is True,
+                )
+                journal["phase"] = "PREVIOUS_SUPERSEDED"
+                self._write_activation_journal(journal)
+            journal["phase"] = "COMMITTED"
+            journal["committed_at_utc"] = datetime.now(timezone.utc).isoformat()
+            self._write_activation_journal(journal)
+        except Exception as exc:
+            try:
+                self._rollback_activation(journal, str(exc))
+            except Exception as rollback_exc:
+                journal["phase"] = "RECOVERY_REQUIRED"
+                journal["failure"] = str(exc)
+                journal["rollback_failure"] = str(rollback_exc)
+                self._write_activation_journal(journal)
+                raise StorageError(f"activation failed and rollback requires recovery: {rollback_exc}") from exc
+            raise
+
+    def _rollback_activation(self, journal: dict[str, Any], reason: str) -> None:
+        logical_partition_id = journal["logical_partition_id"]
+        new_snapshot_id = journal["new_snapshot_id"]
+        previous_snapshot_id = journal.get("previous_snapshot_id")
+        operation_id = journal["operation_id"]
+        if previous_snapshot_id:
+            previous_path = _contained(self.root, self.root / "lifecycle" / logical_partition_id / f"{previous_snapshot_id}.json")
+            if not previous_path.exists():
+                raise StorageError("previous snapshot lifecycle record is missing during rollback")
+            previous = json.loads(previous_path.read_text(encoding="utf-8"))
+            if previous.get("state") == "SUPERSEDED":
+                original = journal.get("previous_lifecycle_record", {})
+                metadata = {key: value for key, value in original.items() if key not in {"state", "updated_at_utc", "logical_partition_id", "snapshot_id"}}
+                metadata["rollback_activation_id"] = operation_id
+                self.transition_lifecycle(logical_partition_id, previous_snapshot_id, "ACTIVE", metadata, explicit_approval=True)
+            elif previous.get("state") != "ACTIVE":
+                raise StorageError("previous snapshot is not ACTIVE or recoverable during rollback")
+            self.set_active_pointer(logical_partition_id, previous_snapshot_id)
+        else:
+            self.clear_active_pointer(logical_partition_id)
+        new_path = _contained(self.root, self.root / "lifecycle" / logical_partition_id / f"{new_snapshot_id}.json")
+        if new_path.exists():
+            new_state = json.loads(new_path.read_text(encoding="utf-8")).get("state")
+            if new_state == "ACTIVE":
+                self.transition_lifecycle(logical_partition_id, new_snapshot_id, "REJECTED", {"rollback_activation_id": operation_id, "rollback_reason": reason}, explicit_approval=True)
+            elif new_state == "PENDING":
+                self.transition_lifecycle(logical_partition_id, new_snapshot_id, "REJECTED", {"rollback_activation_id": operation_id, "rollback_reason": reason})
+        journal["phase"] = "ROLLED_BACK"
+        journal["rollback_reason"] = reason
+        journal["rolled_back_at_utc"] = datetime.now(timezone.utc).isoformat()
+        self._write_activation_journal(journal)
+        self.record_audit_event(logical_partition_id, new_snapshot_id, "activation_rollback", {"operation_id": operation_id, "restored_snapshot_id": previous_snapshot_id, "reason": reason})
+
+    def recover_pending_activations(self) -> None:
+        directory = _contained(self.root, self.root / "activation_transactions")
+        if not directory.exists():
+            return
+        for path in directory.glob("*.json"):
+            try:
+                journal = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise StorageError(f"corrupted activation journal: {path}") from exc
+            if not isinstance(journal, dict) or journal.get("phase") in {"COMMITTED", "ROLLED_BACK"}:
+                continue
+            self._rollback_activation(journal, "recovered incomplete activation transaction")
 
     def set_active_pointer(self, logical_partition_id: str, snapshot_id: str) -> Path:
         safe_id = logical_partition_id.replace("/", "__").replace(":", "_")
@@ -207,6 +329,12 @@ class LocalRawStorage:
             return data.get("snapshot_id") if isinstance(data, dict) else None
         except (OSError, json.JSONDecodeError):
             return None
+
+    def clear_active_pointer(self, logical_partition_id: str) -> None:
+        safe_id = logical_partition_id.replace("/", "__").replace(":", "_")
+        path = _contained(self.root, self.root / "active_pointers" / f"{safe_id}.json")
+        if path.exists():
+            path.unlink()
 
     def record_audit_event(self, logical_partition_id: str, snapshot_id: str, event: str, details: dict[str, Any] | None = None) -> Path:
         safe_id = logical_partition_id.replace("/", "__").replace(":", "_")

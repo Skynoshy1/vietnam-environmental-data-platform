@@ -168,19 +168,77 @@ def sha256_bytes(raw: bytes) -> str:
 
 
 def _is_valid_metadata_value(value: Any) -> bool:
-    if value is None:
+    if value is None or isinstance(value, (bool, list, dict)):
         return False
     if isinstance(value, str):
         return bool(value.strip())
-    if isinstance(value, (list, dict)):
-        return len(value) > 0
+    if isinstance(value, int):
+        return True
+    if isinstance(value, float):
+        return math.isfinite(value)
+    return False
+
+
+_METADATA_SCHEMA: dict[str, tuple[type, Any]] = {
+    "source_id": (str, None), "provider": (str, None), "batch_id": (str, None),
+    "logical_partition_id": (str, None), "location_id": (str, None),
+    "requested_model": (str, None), "requested_start_date": (str, re.compile(r"^\d{4}-\d{2}-\d{2}$")),
+    "requested_end_date": (str, re.compile(r"^\d{4}-\d{2}-\d{2}$")),
+    "extracted_at_utc": (str, re.compile(r"^\d{4}-\d{2}-\d{2}T")),
+    "execution_status": (str, None), "data_quality_status": (str, None),
+    "quality_policy_version": (str, None), "quality_policy_sha256": (str, re.compile(r"^[0-9a-f]{64}$")),
+    "configuration_sha256": (str, re.compile(r"^[0-9a-f]{64}$")), "license": (str, None),
+    "source_reference": (str, None), "raw_file": (str, None), "raw_file_relative_path": (str, None),
+    "raw_sha256": (str, re.compile(r"^[0-9a-f]{64}$")),
+    "http_status": (int, None), "attempt_count": (int, None), "retry_count": (int, None),
+    "raw_file_size_bytes": (int, None), "expected_timestamp_count": (int, None),
+    "actual_timestamp_count": (int, None), "unique_timestamp_count": (int, None),
+    "missing_timestamp_count": (int, None), "duplicate_timestamp_count": (int, None),
+    "request_duration_seconds": ((int, float), None), "response_received": (bool, None),
+    "request_parameters": (dict, None), "requested_coordinates": (dict, None),
+    "returned_coordinates": (dict, None), "response_units": (dict, None), "attempts": (list, None),
+    "error_references": (list, None), "null_counts_by_variable": (dict, None),
+    "null_ratios_by_variable": (dict, None),
+}
+
+
+def _metadata_field_valid(field: str, value: Any) -> bool:
+    schema = _METADATA_SCHEMA.get(field)
+    if schema is None or value is None:
+        return False
+    expected_type, domain = schema
+    if isinstance(value, bool) and expected_type in (int, float, (int, float)):
+        return False
+    if not isinstance(value, expected_type):
+        return False
+    if isinstance(value, float) and not math.isfinite(value):
+        return False
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and value < 0 and field not in {"http_status"}:
+        return False
+    if field == "http_status" and not 100 <= value <= 599:
+        return False
+    if field in {"attempt_count"} and value < 1:
+        return False
+    if isinstance(domain, re.Pattern) and not domain.match(value):
+        return False
+    if isinstance(value, str) and not value.strip():
+        return False
+    if field == "execution_status" and value not in {"RESPONSE_CAPTURED", "FAILED", "DEFERRED"}:
+        return False
+    if field == "data_quality_status" and value not in {"PASS", "WARNING", "FAIL", "NOT_EVALUATED"}:
+        return False
+    if field in {"requested_start_date", "requested_end_date"}:
+        try:
+            date.fromisoformat(value)
+        except ValueError:
+            return False
     return True
 
 
 def validate_integrity_and_provenance(raw: bytes, expected_sha256: str, manifest: dict[str, Any], required_metadata: set[str]) -> dict[str, Any]:
     actual_hash = sha256_bytes(raw)
     checksum_ok = bool(expected_sha256) and actual_hash == expected_sha256 and manifest.get("raw_sha256") == actual_hash and manifest.get("raw_file_size_bytes") == len(raw)
-    missing = sorted(key for key in required_metadata if key not in manifest or not _is_valid_metadata_value(manifest.get(key)))
+    missing = sorted(key for key in required_metadata if key not in manifest or not _metadata_field_valid(key, manifest.get(key)))
     return {"checks": {"DQ-010": "PASS" if checksum_ok else "FAIL", "DQ-012": "PASS" if not missing else "FAIL"}, "errors": ([{"code": "DQ_CHECKSUM_MISMATCH", "rule_id": "DQ-010", "expected": expected_sha256, "observed": actual_hash, "root_cause_status": "UNDETERMINED"}] if not checksum_ok else []) + ([{"code": "DQ_METADATA_MISSING", "rule_id": "DQ-012", "observed": missing, "root_cause_status": "UNDETERMINED"}] if missing else [])}
 
 
