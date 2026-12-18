@@ -6,6 +6,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+import yaml
 
 from scripts.validate_open_meteo import main
 from src.ingestion.open_meteo import RequestExecutionError
@@ -157,13 +158,16 @@ def test_checkpoint_write_failure_after_activation_rolls_back_snapshot(tmp_path:
             return super().save_checkpoint(checkpoint)
 
     result = _run_live(tmp_path, _success_client(), storage_class=CheckpointFailureStorage)
-    stderr = capsys.readouterr().err
-    assert result == 2
-    assert '"network_accessed": true' in stderr
+    captured = capsys.readouterr()
+    assert result == 1
+    assert '"execution_status": "REJECTED"' in captured.out
+    assert '"exception_type": "OSError"' in captured.out
+    assert "Traceback" not in captured.out + captured.err
     storage = CheckpointFailureStorage(tmp_path)
     pid = "LOC-001-20250101-20250107"
     assert storage.active_snapshot(pid) is None
     assert storage.get_active_pointer(pid) is None
+    assert storage.load_checkpoint()["partitions"][pid]["state"] == "FAILED"
     lifecycle = [json.loads(path.read_text(encoding="utf-8")) for path in (tmp_path / "lifecycle" / pid).glob("*.json")]
     assert lifecycle and all(item["state"] == "REJECTED" for item in lifecycle)
 
@@ -172,3 +176,78 @@ def test_execute_live_and_dry_run_flags_cannot_be_combined():
     with pytest.raises(SystemExit) as exc:
         main(["--execute-live", "--dry-run", "--phase", "smoke_test"])
     assert exc.value.code == 2
+
+
+@pytest.mark.parametrize("override", ["max_retries", "null_threshold", "disable_quality_rule", "error_severity"])
+def test_live_rejects_custom_auxiliary_configuration_before_client_creation(tmp_path: Path, capsys, override: str):
+    names = {
+        "max_retries": "retry-policy.yaml",
+        "null_threshold": "data-quality-rules.yaml",
+        "disable_quality_rule": "data-quality-rules.yaml",
+        "error_severity": "error-catalog.yaml",
+    }
+    filename = names[override]
+    source = Path(__file__).resolve().parents[1] / "configs" / filename
+    customized = yaml.safe_load(source.read_text(encoding="utf-8"))
+    if override == "max_retries":
+        customized["max_retries"] = 4
+        option = "--retry-policy"
+    elif override == "null_threshold":
+        customized["null_policy"]["warning_max_ratio"] = 0.02
+        option = "--quality-rules"
+    elif override == "disable_quality_rule":
+        customized["rules"][0]["enabled"] = False
+        option = "--quality-rules"
+    else:
+        customized["errors"]["OP_HTTP_429"]["severity"] = "critical"
+        option = "--error-catalog"
+    custom_path = tmp_path / filename
+    custom_path.write_text(yaml.safe_dump(customized, sort_keys=False), encoding="utf-8")
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("client/storage factory must not be created for unapproved live policy")
+
+    result = main(
+        ["--execute-live", "--phase", "smoke_test", option, str(custom_path)],
+        client_factory=forbidden, storage_factory=forbidden,
+    )
+    captured = capsys.readouterr()
+    assert result == 2
+    rejection = json.loads(captured.err)
+    assert rejection["network_accessed"] is False
+    assert rejection["execution_status"] == "REJECTED_CONFIGURATION"
+
+
+def test_dry_run_still_accepts_custom_auxiliary_configuration(tmp_path: Path, capsys):
+    source = Path(__file__).resolve().parents[1] / "configs" / "retry-policy.yaml"
+    customized = yaml.safe_load(source.read_text(encoding="utf-8"))
+    customized["max_retries"] = 4
+    custom_path = tmp_path / "retry-policy.yaml"
+    custom_path.write_text(yaml.safe_dump(customized, sort_keys=False), encoding="utf-8")
+    result = main(["--phase", "smoke_test", "--retry-policy", str(custom_path)])
+    assert result == 0
+    assert json.loads(capsys.readouterr().out)["network_accessed"] is False
+
+
+def test_live_unexpected_exception_is_sanitized_and_persisted(tmp_path: Path, capsys):
+    secret = "SENSITIVE_PAYLOAD https://private.invalid/?token=supersecret"
+    client = _StubClient(lambda _params, _: (_ for _ in ()).throw(RuntimeError(secret)))
+    result = _run_live(tmp_path, client)
+    captured = capsys.readouterr()
+    assert result == 1
+    assert secret not in captured.out + captured.err
+    assert "Traceback" not in captured.out + captured.err
+    summary = json.loads(captured.out)
+    error = summary["errors"][0]
+    assert summary["execution_status"] == "REJECTED"
+    assert error["exception_type"] == "RuntimeError"
+    assert error["error_code"] == "OP_APPLICATION"
+    pid = "LOC-001-20250101-20250107"
+    storage = LocalRawStorage(tmp_path)
+    checkpoint = storage.load_checkpoint()
+    item = checkpoint["partitions"][pid]
+    assert item["state"] == "FAILED"
+    assert item["error_evidence"]["exception_type"] == "RuntimeError"
+    assert secret not in json.dumps(item)
+    assert checkpoint["incidents"][-1]["status"] == "OPEN"
+    assert storage.active_snapshot(pid) is None
