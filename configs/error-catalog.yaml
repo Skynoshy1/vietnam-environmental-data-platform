@@ -1,0 +1,28 @@
+schema_version: "1.0"
+errors:
+  DQ_JSON_INVALID: {name: invalid_json, category: data_quality, severity: critical, retryable: false}
+  DQ_FIELDS_MISSING: {name: missing_fields, category: data_quality, severity: critical, retryable: false}
+  DQ_TIMESTAMP_MISSING: {name: missing_timestamps, category: data_quality, severity: critical, retryable: false}
+  DQ_TIMESTAMP_DUPLICATE: {name: duplicate_timestamps, category: data_quality, severity: critical, retryable: false}
+  DQ_NULL_VALUES: {name: null_values, category: data_quality, severity: warning, retryable: false}
+  DQ_ARRAY_LENGTH: {name: array_length_mismatch, category: data_quality, severity: critical, retryable: false}
+  DQ_NUMERIC_TYPE: {name: invalid_numeric_types, category: data_quality, severity: critical, retryable: false}
+  DQ_VALUE_RANGE: {name: values_outside_valid_ranges, category: data_quality, severity: error, retryable: false}
+  DQ_UNIT_MISMATCH: {name: unit_mismatch, category: data_quality, severity: critical, retryable: false}
+  DQ_TIMEZONE_INVALID: {name: invalid_timezone, category: data_quality, severity: critical, retryable: false}
+  DQ_CHECKSUM_MISMATCH: {name: checksum_mismatch, category: data_quality, severity: critical, retryable: false}
+  DQ_SPATIAL_INVALID: {name: spatial_validation_failure, category: data_quality, severity: warning, retryable: false}
+  DQ_METADATA_MISSING: {name: missing_provenance_metadata, category: data_quality, severity: critical, retryable: false}
+  DQ_SCHEMA_UNEXPECTED: {name: unexpected_schema_change, category: data_quality, severity: critical, retryable: false}
+  OP_DNS_FAILURE: {name: dns_resolution_failure, category: operational, severity: error, retryable: true}
+  OP_CONNECT_TIMEOUT: {name: connection_timeout, category: operational, severity: error, retryable: true}
+  OP_READ_TIMEOUT: {name: read_timeout, category: operational, severity: error, retryable: true}
+  OP_CONNECTION_RESET: {name: connection_reset, category: operational, severity: error, retryable: true}
+  OP_EMPTY_RESPONSE: {name: empty_response, category: operational, severity: error, retryable: true}
+  OP_HTTP_429: {name: http_rate_limited, category: operational, severity: error, retryable: true}
+  OP_HTTP_CLIENT: {name: http_client_error, category: operational, severity: error, retryable: false}
+  OP_HTTP_SERVER: {name: http_server_error, category: operational, severity: error, retryable: true}
+  OP_TLS_FAILURE: {name: tls_failure, category: operational, severity: critical, retryable: false}
+  OP_DISK_SPACE: {name: insufficient_disk_space, category: operational, severity: critical, retryable: false}
+  OP_FILE_WRITE: {name: file_write_failure, category: operational, severity: critical, retryable: false}
+  OP_APPLICATION: {name: unexpected_application_error, category: operational, severity: critical, retryable: false}

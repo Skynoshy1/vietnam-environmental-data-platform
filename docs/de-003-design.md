@@ -1,0 +1,214 @@
+# DE-003 Design: Open-Meteo API Validation
+
+## Document Information
+
+| Field | Value |
+|---|---|
+| Task | DE-003, Parts 1 and 2A: Core Implementation, Corrective Actions & Regression Tests |
+| Version | 1.1 |
+| Prepared | 2026-12-18 |
+| Source | SRC-001, Open-Meteo Historical Weather API |
+| Scope | Offline implementation and synthetic regression tests; no live extraction |
+| Source approval | Conditional; technical and license review remain open |
+| Part 2A review status | In Review; submitted for independent technical review |
+
+## 1. Objective and Scope
+
+Prepare a safe, reproducible framework for validating the approved 2025 hourly ERA5 archive requests for Hanoi, Da Nang and Ho Chi Minh City. Part 1 implements configuration, calendar-aware planning, an API client, raw artifact handling, quality/recovery primitives and offline checks. It does not perform live extraction, historical backfill, full automated testing, or final technical review.
+
+Baseline alignment: FR-02, FR-04, FR-05 and FR-06, plus NFR-01 through NFR-03 and NFR-07. This task is a technical validation foundation, not production readiness.
+
+## 2. Decision and Evidence Register
+
+| Decision | Classification | Evidence / caveat |
+|---|---|---|
+| Public non-commercial `https://archive-api.open-meteo.com/v1/archive`; model `era5`; hourly; JSON; UTC | Approved task configuration | Provider endpoint docs reviewed 2026-12-18; no request made |
+| Approved coordinates and eight variables | Approved for technical validation only | Values exactly as supplied in task; not production city boundaries |
+| Hourly arrays, `hourly_units`, returned coordinates and UTC metadata | Provider response contract | [Historical Weather API](https://open-meteo.com/en/docs/historical-weather-api); payload behavior remains untested |
+| ERA5 global hourly coverage; published range 1940 onward | Provider documentation | [Historical Weather API](https://open-meteo.com/en/docs/historical-weather-api); no point response validated |
+| Unit parameters: `temperature_unit=celsius`, `precipitation_unit=mm`, `wind_speed_unit=kmh` | Documented supported request values | Same provider API documentation |
+| Free API usage is non-commercial and rate limited; returned data license is CC BY 4.0 | Current service and data governance | [Terms](https://open-meteo.com/en/terms), [license](https://open-meteo.com/en/license); use-case license review remains open |
+| Maximum response 16 MiB, overall run deadline 900 s | Provisional local safety policy | Configurable; calibrate with offline fixtures and a later approved live sample |
+| Null warning threshold 1% | Provisional quality policy | Configurable; denominator is expected hourly positions per variable |
+| Spatial mismatch distance | Pending evidence | Calculate and record distance; no accept/reject threshold is invented |
+| Dependency policy | Justified additions | PyYAML parses required YAML configs; Requests provides streaming TLS HTTP client. Neither is installed by this task; declared in `requirements.txt`. |
+
+All eight approved hourly variable names and documented units were checked against the official [Historical Weather API parameter definitions](https://open-meteo.com/en/docs/historical-weather-api): `temperature_2m` (°C), `relative_humidity_2m` (%), `precipitation` (mm), `wind_speed_10m` (km/h), `wind_direction_10m` (°), `surface_pressure` (hPa), `cloud_cover` (%) and `shortwave_radiation` (W/m²). No variable or model has been silently substituted. This is documentation verification only, not technical connectivity validation.
+
+## 3. Approved Request Configuration
+
+| Field | Value |
+|---|---|
+| Source / provider | SRC-001 / Open-Meteo |
+| Endpoint | `https://archive-api.open-meteo.com/v1/archive` |
+| Access | Public non-commercial API |
+| Model | `era5` |
+| Granularity / timezone / format | Hourly / UTC / JSON |
+| Historical interval | 2025-01-01 through 2025-12-31 inclusive |
+| Locations | LOC-001 Hanoi (21.0285, 105.8542); LOC-002 Da Nang (16.0544, 108.2022); LOC-003 Ho Chi Minh City (10.8231, 106.6297) |
+| Hourly variables | The eight names in the preceding decision register |
+
+Provider request parameters use `latitude`, `longitude`, `start_date`, `end_date`, `hourly`, `models`, `timezone`, `temperature_unit`, `wind_speed_unit`, `precipitation_unit`, and `format`. The `models` parameter and unit/timezone parameters are documented by the official API reference. The endpoint's default is JSON; request units are configuration-driven and protected by the approved scope fingerprint. Actual parameter acceptance remains pending live validation.
+
+## 4. Extraction Phases and Expected Counts
+
+Date intervals sent to the API use inclusive ISO dates. The planner computes hours by calendar days; it does not approximate months as 30 days.
+
+| Phase | Requests/partitions | Expected timestamps/records | Expected weather positions |
+|---|---:|---:|---:|
+| A: Smoke test | 1 | 7 × 24 = 168 | 1,344 |
+| B: Multi-location test | 3 | 3 × 30 × 24 = 2,160 | 17,280 |
+| C: 2025 backfill | 36 monthly location partitions | 3 × 365 × 24 = 26,280 | 26,280 × 8 = 210,240 |
+
+The 36 Phase C partitions are 12 calendar months per 3 locations. Phase C has 36 planned initial HTTP requests excluding retries and Phase A/B; provider quota accounting can count a request differently, so request count is not represented as quota units. Date plan generation verifies adjacent partitions for gaps and overlaps. The entire 2025 date interval contains 365 days; monthly boundaries are computed with the calendar module.
+
+## 5. Storage, Partitioning and Artifact Contract
+
+Raw files are local and excluded by the repository `data/` ignore rule. Proposed layout:
+
+```text
+data/raw/open_meteo/historical/location=LOC-XXX/year=2025/month=MM/batch_id=<unique>/
+  response.json
+  manifest.json
+data/raw/lifecycle/<logical_partition_id>/<snapshot_id>.json
+data/raw/checkpoints/open_meteo.json
+data/quarantine/open_meteo/...
+data/runtime/open_meteo/...
+```
+
+The snapshot hash is SHA-256 over the concatenated byte chunks yielded by the HTTP client's `iter_content` after HTTP transfer/content decoding, before JSON parsing, normalization or reserialization. A byte length and hash are verified before atomic promotion from a same-parent temporary staging directory. Existing snapshot destinations are rejected; partial staging artifacts are moved to quarantine where possible. Local filesystem rename and fsync safeguards do not provide database ACID guarantees. Runtime reports and logs are separate from raw responses.
+
+Path targets are resolved and checked beneath the configured storage root. Batch IDs must be unique; overwrites fail. Manifest and lifecycle state are separate files. A snapshot can be PENDING, ACTIVE, SUPERSEDED, QUARANTINED or REJECTED; selection of a downstream dataset version is explicit. No retention deletion occurs in DE-003.
+
+Every successful response manifest records: manifest schema version; source/provider; batch and logical partition IDs; location ID; requested and available returned coordinates; requested model and provider-confirmed model status; exact request parameters and date range; granularity/timezone; returned units; extraction UTC time; duration; HTTP status; attempt/retry history; expected/actual/unique/missing/duplicate timestamps; per-variable null counts and ratios; execution and quality statuses; quality policy version/config hash; raw relative path, size and SHA-256; license and source reference; error references. Unknown/unreturned metadata is null or explicitly unavailable, never fabricated. Requested model is distinguished from provider-confirmed model if the response does not identify a model.
+
+Config hash: SHA-256 of canonical JSON encoding of the parsed Open-Meteo YAML mapping (`sort_keys`, compact separators, UTF-8, no ASCII escaping). It identifies the policy/config used, not source data. Logical partition, attempt/batch ID, raw byte identity and selected dataset version remain distinct. Weather-content comparison hashes timestamps and the eight configured arrays, excluding volatile response envelope metadata. Different raw hash alone does not establish changed weather values; changed content preserves both snapshots and requires explicit selection.
+
+## 6. Data Quality Rules
+
+| Rule | Check | Policy |
+|---|---|---|
+| DQ-001 | Valid UTF-8 JSON | Fail if decoding or JSON parsing fails |
+| DQ-002 | Required envelope, hourly, units and schema | Required keys validated; unexpected schema recorded |
+| DQ-003 | Exact expected timestamp set | Compare expected hourly timestamp set, not only count |
+| DQ-004 | Unique timestamps | Any duplicate fails |
+| DQ-005 | Null detection per variable | 0 = PASS; (0, 1%] = WARNING; >1% = FAIL; expected hourly positions denominator |
+| DQ-006 | All eight array lengths | Each must match timestamps; absent arrays reported separately |
+| DQ-007 | Numeric values and configured ranges | No booleans/strings; physical constraints only where approved in YAML |
+| DQ-008 | Units | Compare actual `hourly_units` values to expected configuration |
+| DQ-009 | Temporal consistency/timezone | Expected UTC timestamps and UTC offset 0 |
+| DQ-010 | Raw file integrity | Recompute byte length and SHA-256 and compare manifest |
+| DQ-011 | Spatial coordinates | Validate numeric/range; record requested-to-returned distance; threshold pending evidence |
+| DQ-012 | Provenance metadata | Required metadata fields must exist; missing metadata fails |
+
+Quality statuses are PASS, WARNING, FAIL or NOT_EVALUATED. Null arrays/missing timestamps are separately visible from null values. If prerequisite schema checks fail, dependent checks are NOT_EVALUATED with a reason. Safe independent checks collect multiple errors. No raw repair, null imputation or coordinate snapping occurs. Policy version and canonical config hash accompany each validation; a policy change creates a traceable new validation result.
+
+## 7. Data Quality Error Catalog
+
+Stable DQ codes: `DQ_JSON_INVALID`, `DQ_FIELDS_MISSING`, `DQ_TIMESTAMP_MISSING`, `DQ_TIMESTAMP_DUPLICATE`, `DQ_NULL_VALUES`, `DQ_ARRAY_LENGTH`, `DQ_NUMERIC_TYPE`, `DQ_VALUE_RANGE`, `DQ_UNIT_MISMATCH`, `DQ_TIMEZONE_INVALID`, `DQ_CHECKSUM_MISMATCH`, `DQ_SPATIAL_INVALID`, `DQ_METADATA_MISSING`, `DQ_SCHEMA_UNEXPECTED`. Errors carry rule, severity, source/batch/partition, timestamp, affected field, expected/observed values, retry eligibility, scope, evidence, root-cause status and recommended resolution as available. Error severity is separate from batch quality status. Root cause defaults to UNDETERMINED.
+
+## 8. Operational Error Catalog
+
+Stable operational codes: `OP_DNS_FAILURE`, `OP_CONNECT_TIMEOUT`, `OP_READ_TIMEOUT`, `OP_CONNECTION_RESET`, `OP_EMPTY_RESPONSE`, `OP_HTTP_429`, `OP_HTTP_CLIENT`, `OP_HTTP_SERVER`, `OP_TLS_FAILURE`, `OP_DISK_SPACE`, `OP_FILE_WRITE`, `OP_APPLICATION`. Structured error records include error ID/code/name/type/category, severity, source/batch/partition, UTC timestamp, field, HTTP status, exception type, attempt count, retry eligibility, impact scope, evidence, root cause (`UNDETERMINED` until known), resolution state and recommended action. Symptoms do not establish provider fault.
+
+## 9. Retry, Timeouts and Diagnostics
+
+Provisional config: connect 10 seconds, read 60 seconds, 3 retries after first attempt, exponential delays 2/4/8 seconds with jitter, total orchestration deadline 900 seconds, maximum response 16 MiB. The client runs the blocking request/stream in a daemon worker and bounds the caller wait by the remaining monotonic deadline. It closes an available response when the deadline expires. A worker blocked below the Requests/socket layer may take additional OS/network time to unwind; it cannot return a late response to the caller. No retry is allowed for invalid configuration/request, 4xx other than 429, TLS certificate failure, or disk/file validation failure. 429 and configured transient 5xx respect `Retry-After`; if the wait exceeds deadline, defer instead of retrying early. Attempts and delays are retained.
+
+On no response: status is null, `response_received=false`, quality is NOT_EVALUATED, checkpoint is preserved, observed exception and retry exhaustion are recorded. Diagnostics classify available DNS/connect/TLS/read evidence, request endpoint/history and provider status evidence without extra uncontrolled requests. Source-level pause is available in policy; a full circuit breaker is deferred.
+
+## 10. Checkpoints, Recovery and Idempotency
+
+Checkpoint every logical partition with state COMPLETED, FAILED, PENDING, QUARANTINED or DEFERRED, batch IDs, snapshot IDs, validation status and timestamps. Fail Fast in Phases A/B for mandatory failures. Historical backfill allows conditional recovery only for confirmed local impact with known scope; systemic/unknown-scope failure fails fast. Continue independent partitions only when safe; never silently skip. Resume missing/failed/pending/deferred partitions; preserve completed unaffected partitions; quarantined partitions require remediation. Replay uses the logical partition key and a new unique attempt/batch ID, with no overwrite of raw snapshot. Selected data must not have duplicate logical records.
+
+Lifecycle transitions are audited and validated. A newer snapshot with changed or indeterminate weather content stays PENDING and the checkpoint is DEFERRED until explicit selection approval. When weather content is identical, the prior ACTIVE snapshot may be superseded safely. Missing raw hashes never establish byte identity.
+
+## 11. Reconciliation and Completion Gate
+
+The gate regenerates expected work from the approved configuration and phase, then reconciles partitions, states, exact hourly timestamp sets, accepted snapshots, unique records, quality statuses, provenance and integrity. Historical-backfill readiness is fail-closed unless all 36 partitions and 26,280 expected unique location/timestamp records are represented; phase A/B gates use their own approved plan. No unexpected records may exist, mandatory checks must pass (policy warnings are allowed), every manifest/checksum must validate, and blocking incidents must be resolved. Execution success alone is not readiness. Missing evidence produces `ready=false`.
+
+## 12. Planned Test Scenarios and Part 2A Evidence
+
+| ID | Scenario | Verification evidence planned | Part 2A result |
+|---|---|---|---|
+| TC-001 | Valid API response | Mock JSON passes required checks | PASS: OfflineIntegrationTests.test_composed_success_and_failed_synthetic_fixture |
+| TC-002 | Invalid JSON | DQ-001 fail, dependent checks not evaluated | PASS: QualityRegressionTests.test_invalid_json_and_unhashable_timestamp_become_structured_failures |
+| TC-003 | Duplicate timestamps | DQ-004 identifies duplicates | NOT EXECUTED in Part 2A |
+| TC-004 | Missing timestamps | DQ-003 reports exact missing set | NOT EXECUTED in Part 2A |
+| TC-005 | Null values within threshold | Per-variable warning at or below 1% | NOT EXECUTED in Part 2A |
+| TC-006 | Null values exceeding threshold | Per-variable fail above 1% | NOT EXECUTED in Part 2A |
+| TC-007 | Invalid relative humidity | DQ-007 range failure | NOT EXECUTED in Part 2A |
+| TC-008 | Unit mismatch | DQ-008 mismatch evidence | NOT EXECUTED in Part 2A |
+| TC-009 | Checksum mismatch | DQ-010 fails and artifact quarantined | NOT EXECUTED in Part 2A |
+| TC-010 | API timeout | Retry bounded and attempt logged | PASS: ClientRegressionTests.test_configured_timeout_base_class_retries_subclass |
+| TC-011 | HTTP 429 and Retry-After | Delay honored or deferred by deadline | PASS: ClientRegressionTests Retry-After minimum/defer tests |
+| TC-012 | HTTP 400 without retry | Single attempt; permanent error | NOT EXECUTED in Part 2A |
+| TC-013 | Confirmed local partition failure | Other independent safe partitions may continue | NOT EXECUTED in Part 2A |
+| TC-014 | Systemic failure | Fail Fast; no additional partitions run | NOT EXECUTED in Part 2A |
+| TC-015 | Idempotent partition replay | No duplicate selected logical records | NOT EXECUTED in Part 2A |
+| TC-016 | Changed snapshot content | Both versions retained; explicit selection required | PASS: OfflineIntegrationTests.test_changed_weather_snapshot_stays_pending_until_explicit_selection |
+| TC-017 | Incomplete 35-of-36 dataset | Completion Gate fails with one missing partition | PASS: GateRegressionTests.test_missing_one_of_36_partitions_fails_gate |
+| TC-018 | Complete and valid 36-of-36 dataset | Gate passes only with all evidence and 26,280 records | NOT EXECUTED in Part 2A |
+| TC-019 | Configuration-driven threshold change | New config hash and traceable validation result | PASS: OfflineIntegrationTests.test_quality_policy_hash_is_traceable_and_changes_with_policy |
+| TC-020 | Interrupted file write | No active batch; partial artifact quarantined | NOT EXECUTED in Part 2A |
+| TC-021 | DNS resolution failure | Error classified; provider cause not asserted | NOT EXECUTED in Part 2A |
+| TC-022 | Connection timeout | Connect phase recorded, retry budget honored | NOT EXECUTED in Part 2A |
+| TC-023 | Read timeout | Read phase recorded, retry budget honored | NOT EXECUTED in Part 2A |
+| TC-024 | Empty response | OP_EMPTY_RESPONSE, quality NOT_EVALUATED | NOT EXECUTED in Part 2A |
+| TC-025 | Persistent provider unavailability | Bounded exhaustion and source pause | NOT EXECUTED in Part 2A |
+| TC-026 | Provider recovery | Resume from checkpoint without replaying unaffected accepted work | NOT EXECUTED in Part 2A |
+| TC-027 | Checkpoint recovery without gaps or logical duplicates | Reconcile partition and timestamp sets | NOT EXECUTED in Part 2A |
+| TC-028 | Overall execution deadline exceeded | Stop/defer; do not exceed configured retry budget | PASS: ClientRegressionTests.test_deadline_bounds_blocked_stream |
+
+## 13. Acceptance Criteria Traceability
+
+The approved prompt gives the AC ID ranges and category groups but not a separate numbered verbatim AC list. The rows below decompose the requirements in Sections 6-19 into the 34 requested IDs. Status cells distinguish Part 1 offline checks, Part 2A regression evidence, pending work and blocked criteria.
+
+| ID | Requirement description (Part 1 decomposition) | Implementation | Planned verification / evidence | Status |
+|---|---|---|---|---|
+| AC-001 | Load source identity, endpoint, locations, model and variables from config | `src/utils/config.py` | Config validation and dry-run | OFFLINE TEST PASSED - config scope regression tests |
+| AC-002 | Reject malformed, incomplete, unknown or unsupported config | `src/utils/config.py` | Invalid fixture checks in Part 2 | OFFLINE TEST PASSED - config validation regression tests |
+| AC-003 | Generate calendar-aware hourly request plans | `src/ingestion/planner.py` | Offline planner output | OFFLINE CHECK PASSED - Part 1 planner dry-run |
+| AC-004 | Prevent gaps/overlaps and represent 36 partitions/26,280 rows | `planner.py` | Offline assertions for counts/boundaries | OFFLINE CHECK PASSED - Part 1 calendar partition checks |
+| AC-005 | Provide API client abstraction with bounded response | `src/ingestion/open_meteo.py` | Mocked transport in Part 2 | OFFLINE TEST PASSED - mocked HTTP capture |
+| AC-006 | Capture attempts, response status, duration and errors | `open_meteo.py`, `src/utils/errors.py` | Mock response/error cases | OFFLINE TEST PASSED - retry attempt/error history |
+| AC-007 | Preserve exact client response bytes and raw metadata | `src/storage/raw_storage.py` | Fixture hash and byte comparison | OFFLINE TEST PASSED - synthetic raw persistence and hash |
+| AC-008 | Generate full reproducibility manifest | Design contract; manifest persistence primitive | Manifest schema and sample fixture in Part 2 | OFFLINE TEST PASSED - integrated manifest generation and validation |
+| AC-009 | Store immutable snapshots atomically with size/hash verification | `raw_storage.py` | Temp filesystem tests | OFFLINE TEST PASSED - synthetic immutable snapshot workflow |
+| AC-010 | Prevent traversal, overwrite and unsafe artifacts | `raw_storage.py` | Adversarial path/write tests | IMPLEMENTED - NOT TESTED |
+| AC-011 | Validate JSON and schema (DQ-001/002) | `quality_engine.py` | TC-001/002 and schema fixtures | OFFLINE TEST PASSED - synthetic valid/malformed payloads |
+| AC-012 | Compare expected timestamp set, uniqueness and UTC (DQ-003/004/009) | `quality_engine.py` | TC-003/004 and timezone fixtures | OFFLINE TEST PASSED - exact planned timestamp set gate |
+| AC-013 | Detect nulls with expected-position denominator and provisional thresholds | `quality_engine.py`, YAML | TC-005/006 and threshold-change fixture | IMPLEMENTED - NOT TESTED |
+| AC-014 | Validate all eight arrays, numeric types and approved physical constraints | `quality_engine.py`, YAML | TC-007 and array/value fixtures | OFFLINE TEST PASSED - malformed arrays and model mismatch |
+| AC-015 | Validate units, checksum and required provenance (DQ-008/010/012) | `quality_engine.py` | Unit/hash/metadata fixtures | OFFLINE TEST PASSED - mandatory units and manifest integrity |
+| AC-016 | Record spatial discrepancy without unsupported cutoff (DQ-011) | `spatial_difference_km`; config pending | Coordinate fixture; threshold review | BLOCKED - spatial acceptance threshold still awaits evidence |
+| AC-017 | Separate quality from operational errors and use stable codes | `error-catalog.yaml`, `errors.py` | Catalog uniqueness and error fixtures | IMPLEMENTED - NOT TESTED |
+| AC-018 | Collect safe independent errors and mark dependent checks not evaluated | `quality_engine.py` | Multi-error/prerequisite failure fixtures | OFFLINE TEST PASSED - NOT_EVALUATED and structured malformed response |
+| AC-019 | Use bounded retries, jitter, Retry-After and retry eligibility | `retry-policy.yaml`, `open_meteo.py` | TC-010/011/012 | OFFLINE TEST PASSED - Retry-After, jitter floor and ChunkedEncodingError |
+| AC-020 | Enforce connect/read timeout configuration and total deadline | `open_meteo.py` | TC-022/023/028 | OFFLINE TEST PASSED - blocked stream bounded by deadline; see residual risk |
+| AC-021 | Record attempts, delays, status-null and no-response evidence | `open_meteo.py`, `errors.py` | No-response fixtures | OFFLINE TEST PASSED - failed attempts retained with structured evidence |
+| AC-022 | Pause source/Fail Fast on systemic or unknown-scope incidents | `recovery.py`, retry YAML | TC-013/014/025 | IMPLEMENTED - NOT TESTED |
+| AC-023 | Persist checkpoints per partition and resume safe work | `raw_storage.py`, `recovery.py` | TC-027 | OFFLINE TEST PASSED - integration checkpoint persistence |
+| AC-024 | Preserve accepted partitions and never silently skip failed work | `recovery.py` | TC-013/026/027 | IMPLEMENTED - NOT TESTED |
+| AC-025 | Maintain lifecycle states and explicit version selection | `raw_storage.py`, `reconciliation.py` | TC-015/016 | OFFLINE TEST PASSED - audited lifecycle and activation guards |
+| AC-026 | Reconcile partitions, timestamps, rows, quality and evidence | `reconciliation.py`, `recovery.py` | TC-017/018/027 | OFFLINE TEST PASSED - exact records and complete evidence gate |
+| AC-027 | Provide safe dry-run default and reject accidental network execution | `scripts/validate_open_meteo.py` | Run CLI and inspect network_accessed=false | OFFLINE CHECK PASSED - Part 1 dry-run and live guard |
+| AC-028 | Keep TLS verification enabled and avoid credentials in logs | `open_meteo.py` | Inspect session request settings/log output | IMPLEMENTED - NOT TESTED |
+| AC-029 | Bound payload and execution resource use | `open_meteo.py`, YAML | Oversize/deadline fixtures | IMPLEMENTED - NOT TESTED |
+| AC-030 | Handle DNS/connect/TLS/read/empty response diagnostics | `open_meteo.py`, catalog | TC-021 to TC-024 | PARTIAL OFFLINE TEST - blocked stream and chunked body; other diagnostics pending |
+| AC-031 | Handle insufficient disk and failed/partial writes without activation | `raw_storage.py`, catalog | TC-020 and disk-failure fixture | IMPLEMENTED - NOT TESTED |
+| AC-032 | Recover from provider failure and resume checkpoints | `recovery.py` | TC-025/026/027 | IMPLEMENTED - NOT TESTED |
+| AC-033 | Completion Gate fails closed unless every full-year acceptance condition is met | `recovery.py` | TC-017/018 | OFFLINE TEST PASSED - missing partition/evidence/record failures |
+| AC-034 | Keep Part 2-4 pending; preserve evidence and no readiness claim | Backlog and this design | Review final report | IMPLEMENTED - NOT TESTED |
+
+## 14. Operational Error Catalog and Residual Risk
+
+Residual limitations: the integration uses synthetic responses and injected clients; no provider behavior has been validated. A daemon worker bounds caller wait and closes a response on deadline, but the OS/network stack may take time to release a blocked worker. Exact spatial acceptance threshold awaits evidence; filesystem state transitions are auditable but not transactional across multiple files. Several planned TC cases remain unexecuted and require Part 2 follow-up. Local filesystem atomicity is scoped to same-volume rename and is not database ACID. The 16 MiB cap and 900-second deadline are provisional. No live API call, provider response, external dataset checksum or provider behavior has been verified technically.
+
+## 15. Part Gates and Pending Work
+
+- **Part 2A — In Review:** corrective actions and selected regression tests are recorded above and submitted for independent technical review. The full set of 28 TC scenarios remains pending; cases marked NOT EXECUTED are not claimed as passed.
+- **Part 3:** after explicit approval only, execute smoke, multi-location and 36-partition historical extraction; preserve response bytes, manifests and checkpoints.
+- **Part 4:** reconcile dataset and produce validation report, license review evidence and technical gate recommendation.
+
+DE-003 remains **In Progress**, not Done. SRC-001 and SRC-002 remain **Conditional**. Live API validation, actual quotas, provider model identification, file/sample behavior, license interpretation for redistribution and full readiness remain pending.

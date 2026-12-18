@@ -1,0 +1,16 @@
+schema_version: "1.0"
+connect_timeout_seconds: 10
+read_timeout_seconds: 60
+execution_deadline_seconds: 900
+max_retries: 3
+base_delay_seconds: 2
+backoff_multiplier: 2
+jitter_enabled: true
+retryable_http_statuses: [429, 500, 502, 503, 504]
+respect_retry_after: true
+retryable_exception_names:
+  - ConnectionError
+  - Timeout
+  - ChunkedEncodingError
+max_total_response_bytes: 16777216
+pause_on_systemic_failure: true
