@@ -306,6 +306,19 @@ class LocalRawStorage:
                 continue
             self._rollback_activation(journal, "recovered incomplete activation transaction")
 
+    def rollback_committed_activation(self, logical_partition_id: str, snapshot_id: str, reason: str) -> None:
+        """Roll back a committed activation when the final acceptance gate rejects it."""
+        path = self._activation_journal_path(logical_partition_id)
+        if not path.exists():
+            raise StorageError("activation journal is missing; cannot safely roll back rejected activation")
+        try:
+            journal = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise StorageError("activation journal is unreadable; cannot safely roll back rejected activation") from exc
+        if not isinstance(journal, dict) or journal.get("phase") != "COMMITTED" or journal.get("new_snapshot_id") != snapshot_id:
+            raise StorageError("activation journal does not identify the committed snapshot to roll back")
+        self._rollback_activation(journal, reason)
+
     def set_active_pointer(self, logical_partition_id: str, snapshot_id: str) -> Path:
         safe_id = logical_partition_id.replace("/", "__").replace(":", "_")
         path = _contained(self.root, self.root / "active_pointers" / f"{safe_id}.json")
