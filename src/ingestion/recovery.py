@@ -92,8 +92,10 @@ def completion_gate(config: dict[str, Any], phase: str, checkpoint: dict[str, An
                 reasons.append("mandatory_quality_check_failed_or_not_evaluated")
             if checks and checks.get("DQ-011") == "NOT_EVALUATED" and evidence.get("spatial_threshold_status") != "PENDING_EVIDENCE":
                 reasons.append("spatial_not_evaluated_without_pending_policy")
-            if checks and checks.get("DQ-011") not in {"PASS", "NOT_EVALUATED"}:
+            if checks and checks.get("DQ-011") not in {"PASS", "WARNING", "NOT_EVALUATED"}:
                 reasons.append("spatial_validation_not_accepted")
+            if checks and checks.get("DQ-011") in {"PASS", "WARNING"} and evidence.get("spatial_threshold_status") != "APPROVED_THRESHOLD":
+                reasons.append("spatial_threshold_policy_not_approved")
             manifest = evidence.get("manifest")
             if not isinstance(manifest, dict) or not manifest:
                 reasons.append("missing_manifest")

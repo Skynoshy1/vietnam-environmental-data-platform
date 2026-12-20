@@ -72,6 +72,7 @@ def run_partition_workflow(*, config: dict[str, Any], phase: str, client: Any, s
                         expected_units=expected_units, null_threshold_overrides=threshold_overrides,
                         requested_coordinates=(plan.latitude, plan.longitude), expected_model=config["source"]["model"],
                         quality_policy_version=quality_policy["policy_version"], quality_policy_sha256=policy_hash,
+                        spatial_policy=quality_policy.get("spatial_policy"),
                     )
                     preserved_integrity = validate_integrity_and_provenance(
                         raw_bytes, manifest_data.get("raw_sha256", ""), manifest_data,
@@ -121,6 +122,7 @@ def run_partition_workflow(*, config: dict[str, Any], phase: str, client: Any, s
             expected_units=expected_units, null_threshold_overrides=threshold_overrides,
             requested_coordinates=(plan.latitude, plan.longitude), expected_model=config["source"]["model"],
             quality_policy_version=quality_policy["policy_version"], quality_policy_sha256=policy_hash,
+            spatial_policy=quality_policy.get("spatial_policy"),
         )
         manifest = storage.build_manifest(
             config=config, plan=plan, params=params, captured=captured, quality=quality,

@@ -14,6 +14,7 @@ from src.ingestion.pipeline import run_partition_workflow
 from src.storage.raw_storage import LocalRawStorage
 from tests.test_de003_part2a import FakeResponse
 from tests.test_de003_part2b import _StubClient, _load_configs, _make_captured, _valid_payload
+from src.validation.quality_engine import validate_response
 
 
 def _success_client():
@@ -372,7 +373,7 @@ def test_multi_location_success_gate_and_per_partition_evidence(tmp_path: Path, 
     returned_grid = {
         21.0285: (21.0, 105.75),
         16.0544: (16.0, 108.25),
-        10.8231: (10.75, 106.5),
+        10.8231: (10.75, 106.75),
     }
 
     def handler(params, _):
@@ -407,7 +408,7 @@ def test_multi_location_success_gate_and_per_partition_evidence(tmp_path: Path, 
     grid_coordinates = {
         "LOC-001": {"latitude": 21.0, "longitude": 105.75},
         "LOC-002": {"latitude": 16.0, "longitude": 108.25},
-        "LOC-003": {"latitude": 10.75, "longitude": 106.5},
+        "LOC-003": {"latitude": 10.75, "longitude": 106.75},
     }
     for location_id, partition_id in zip(("LOC-001", "LOC-002", "LOC-003"), output["partition_states"]):
         assert partition_id.startswith(location_id)
@@ -415,7 +416,8 @@ def test_multi_location_success_gate_and_per_partition_evidence(tmp_path: Path, 
         assert active and active["state"] == "ACTIVE"
         assert storage.get_active_pointer(partition_id) == active["snapshot_id"]
         checkpoint = storage.load_checkpoint()["partitions"][partition_id]
-        assert checkpoint["state"] == "COMPLETED" and checkpoint["quality_status"] == "PASS"
+        expected_quality = "PASS" if location_id == "LOC-002" else "WARNING"
+        assert checkpoint["state"] == "COMPLETED" and checkpoint["quality_status"] == expected_quality
         manifest_path = Path(active["snapshot_path"]) / "manifest.json"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         assert manifest["logical_partition_id"] == partition_id
@@ -438,6 +440,45 @@ def test_multi_location_success_gate_and_per_partition_evidence(tmp_path: Path, 
         assert manifest["extraction_started_at_utc"]
         assert manifest["extraction_completed_at_utc"] == manifest["extracted_at_utc"]
         assert manifest["raw_sha256"] == active["raw_sha256"]
+        assert manifest["spatial_quality_status"] == ("PASS" if location_id == "LOC-002" else "WARNING")
+        assert manifest["spatial_threshold_status"] == "APPROVED_THRESHOLD"
+
+
+@pytest.mark.parametrize(("returned", "expected"), [
+    ((16.0, 108.25), "PASS"), ((21.0, 105.75), "WARNING"),
+    ((10.75, 106.75), "WARNING"), ((0.0, 0.0), "FAIL"),
+])
+def test_dq011_approved_spatial_distance_statuses(returned, expected):
+    config, _, quality_policy, _ = _load_configs()
+    start = date(2025, 1, 1)
+    payload = json.loads(_valid_payload(start, start, lat=returned[0], lon=returned[1]))
+    requested = (16.0544, 108.2022) if returned == (16.0, 108.25) else (21.0285, 105.8542) if returned == (21.0, 105.75) else (10.8231, 106.6297) if returned == (10.75, 106.75) else (21.0285, 105.8542)
+    result = validate_response(
+        json.dumps(payload).encode(), start, start, config["variables"], quality_policy["null_policy"],
+        {key: item["unit"] for key, item in config["variables"].items()},
+        requested_coordinates=requested, expected_model="era5",
+        spatial_policy=quality_policy["spatial_policy"],
+    )
+    assert result["checks"]["DQ-011"] == expected
+    assert result["metrics"]["spatial_threshold_status"] == "APPROVED_THRESHOLD"
+    assert (result["status"] == "FAIL") is (expected == "FAIL")
+
+
+def test_dq011_failure_quarantines_snapshot_and_blocks_gate(tmp_path: Path, capsys):
+    def handler(params, _):
+        payload = _valid_payload(date.fromisoformat(params["start_date"]), date.fromisoformat(params["end_date"]), lat=0.0, lon=0.0)
+        return _make_captured(payload)
+
+    result = _run_live(tmp_path, _StubClient(handler), phase="multi_location_test")
+    output = json.loads(capsys.readouterr().out)
+    assert result == 1
+    assert output["completion_gate"]["ready"] is False
+    storage = LocalRawStorage(tmp_path)
+    for partition_id in output["partition_states"]:
+        active = storage.active_snapshot(partition_id)
+        assert active is None
+        states = list((tmp_path / "lifecycle" / partition_id).glob("*.json"))
+        assert any(json.loads(path.read_text(encoding="utf-8"))["state"] == "QUARANTINED" for path in states)
 
 
 def test_multi_location_retry_is_recorded_in_partition_manifest(tmp_path: Path, capsys, monkeypatch):

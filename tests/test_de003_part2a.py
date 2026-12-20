@@ -148,7 +148,7 @@ class ClientRegressionTests(unittest.TestCase):
 class QualityRegressionTests(unittest.TestCase):
     def validate(self, body, config=None):
         config = config or fixture_config()
-        policy = load_yaml(ROOT / "configs/data-quality-rules.yaml", {"schema_version", "policy_version", "null_policy", "rules", "variable_overrides"})
+        policy = load_yaml(ROOT / "configs/data-quality-rules.yaml", {"schema_version", "policy_version", "null_policy", "rules", "variable_overrides", "spatial_policy"})
         return validate_response(body, date(2025, 1, 1), date(2025, 1, 7), config["variables"], policy["null_policy"], {k: v["unit"] for k, v in config["variables"].items()}, expected_model=config["source"]["model"], quality_policy_version=policy["policy_version"], quality_policy_sha256="a" * 64)
 
     def test_valid_fixture_has_no_unstated_provider_model_and_explicit_not_evaluated(self):
@@ -168,7 +168,7 @@ class QualityRegressionTests(unittest.TestCase):
 
     def test_expected_units_are_mandatory(self):
         config = fixture_config()
-        policy = load_yaml(ROOT / "configs/data-quality-rules.yaml", {"schema_version", "policy_version", "null_policy", "rules", "variable_overrides"})
+        policy = load_yaml(ROOT / "configs/data-quality-rules.yaml", {"schema_version", "policy_version", "null_policy", "rules", "variable_overrides", "spatial_policy"})
         result = validate_response(synthetic_payload(config), date(2025, 1, 1), date(2025, 1, 7), config["variables"], policy["null_policy"], None)
         self.assertEqual(result["status"], "FAIL")
         self.assertEqual(result["checks"]["DQ-008"], "FAIL")
@@ -354,7 +354,7 @@ class OfflineIntegrationTests(unittest.TestCase):
 
     def test_composed_success_and_failed_synthetic_fixture(self):
         config = fixture_config()
-        quality = load_yaml(ROOT / "configs/data-quality-rules.yaml", {"schema_version", "policy_version", "null_policy", "rules", "variable_overrides"})
+        quality = load_yaml(ROOT / "configs/data-quality-rules.yaml", {"schema_version", "policy_version", "null_policy", "rules", "variable_overrides", "spatial_policy"})
         retry = load_yaml(ROOT / "configs/retry-policy.yaml", {"schema_version", "connect_timeout_seconds", "read_timeout_seconds", "execution_deadline_seconds", "max_retries", "base_delay_seconds", "backoff_multiplier", "jitter_enabled", "retryable_http_statuses", "respect_retry_after", "retryable_exception_names", "max_total_response_bytes", "pause_on_systemic_failure"})
         catalog = load_yaml(ROOT / "configs/error-catalog.yaml", {"schema_version", "errors"})
         with tempfile.TemporaryDirectory() as root:
@@ -376,7 +376,7 @@ class OfflineIntegrationTests(unittest.TestCase):
 
     def test_quality_policy_hash_is_traceable_and_changes_with_policy(self):
         config = fixture_config()
-        quality = load_yaml(ROOT / "configs/data-quality-rules.yaml", {"schema_version", "policy_version", "null_policy", "rules", "variable_overrides"})
+        quality = load_yaml(ROOT / "configs/data-quality-rules.yaml", {"schema_version", "policy_version", "null_policy", "rules", "variable_overrides", "spatial_policy"})
         retry = load_yaml(ROOT / "configs/retry-policy.yaml", {"schema_version", "connect_timeout_seconds", "read_timeout_seconds", "execution_deadline_seconds", "max_retries", "base_delay_seconds", "backoff_multiplier", "jitter_enabled", "retryable_http_statuses", "respect_retry_after", "retryable_exception_names", "max_total_response_bytes", "pause_on_systemic_failure"})
         catalog = load_yaml(ROOT / "configs/error-catalog.yaml", {"schema_version", "errors"})
         changed = copy.deepcopy(quality)

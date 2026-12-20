@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -139,8 +140,8 @@ def load_project_config(path: str | Path) -> dict[str, Any]:
         raise ConfigurationError("quality must define policy version, hash algorithm and spatial threshold state")
     if quality["config_hash_algorithm"] != "sha256":
         raise ConfigurationError("only sha256 configuration hashes are supported")
-    if quality.get("spatial_threshold_status") != "pending_evidence" or quality.get("max_spatial_distance_km") is not None:
-        raise ConfigurationError("no evidence-backed spatial threshold is approved; keep it pending")
+    if quality.get("spatial_threshold_status") != "approved_threshold" or quality.get("max_spatial_distance_km") != 20.0:
+        raise ConfigurationError("quality spatial threshold must use the approved 20 km maximum")
     phase = cfg["phases"]
     if set(phase) != {"smoke_test", "monthly_pilot", "multi_location_test", "historical_backfill"}:
         raise ConfigurationError("phases must define smoke_test, monthly_pilot, multi_location_test, historical_backfill")
@@ -223,7 +224,14 @@ def validate_auxiliary_configs(retry: dict[str, Any], quality: dict[str, Any], c
         raise ConfigurationError("retryable HTTP statuses must be 429 or 5xx")
     if not isinstance(quality.get("null_policy"), dict):
         raise ConfigurationError("quality null_policy must be a mapping")
-    reject_unknown(quality, {"schema_version", "policy_version", "null_policy", "rules", "variable_overrides"}, "data-quality-rules")
+    reject_unknown(quality, {"schema_version", "policy_version", "null_policy", "rules", "variable_overrides", "spatial_policy"}, "data-quality-rules")
+    spatial = quality.get("spatial_policy")
+    if not isinstance(spatial, dict) or set(spatial) != {"earth_radius_km", "pass_max_distance_km", "warning_max_distance_km"}:
+        raise ConfigurationError("spatial_policy must define earth radius and pass/warning distance boundaries")
+    if any(isinstance(spatial[key], bool) or not isinstance(spatial[key], (int, float)) or not math.isfinite(spatial[key]) for key in spatial):
+        raise ConfigurationError("spatial policy values must be finite numbers")
+    if spatial["earth_radius_km"] != 6371.0088 or spatial["pass_max_distance_km"] != 10.0 or spatial["warning_max_distance_km"] != 20.0:
+        raise ConfigurationError("spatial policy must use the approved Haversine thresholds")
     null = quality["null_policy"]
     reject_unknown(null, {"pass_ratio", "warning_max_ratio", "denominator"}, "null_policy")
     if set(null) != {"pass_ratio", "warning_max_ratio", "denominator"} or null["pass_ratio"] != 0 or null["denominator"] != "expected_hourly_positions":

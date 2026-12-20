@@ -5,6 +5,10 @@ null_policy:
   warning_max_ratio: 0.01
   denominator: expected_hourly_positions
 variable_overrides: {}
+spatial_policy:
+  earth_radius_km: 6371.0088
+  pass_max_distance_km: 10.0
+  warning_max_distance_km: 20.0
 rules:
   - {rule_id: DQ-001, name: valid_json, enabled: true, severity: error}
   - {rule_id: DQ-002, name: required_fields_and_schema, enabled: true, severity: error}
