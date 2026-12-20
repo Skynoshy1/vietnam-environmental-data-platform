@@ -4,13 +4,13 @@
 
 | Field | Value |
 |---|---|
-| Task | DE-003, Parts 1 and 2A: Core Implementation, Corrective Actions & Regression Tests |
-| Version | 1.1 |
+| Task | DE-003: Open-Meteo API Validation and local non-commercial MVP closeout |
+| Version | 1.2 |
 | Prepared | 2026-12-18 |
 | Source | SRC-001, Open-Meteo Historical Weather API |
-| Scope | Offline implementation and synthetic regression tests; no live extraction |
-| Source approval | Conditional; technical and license review remain open |
-| Part 2A review status | In Review; submitted for independent technical review |
+| Scope | Controlled user-run live smoke, monthly and three-location samples; offline implementation/regression tests; no production backfill |
+| Source approval | SRC-001 and SRC-002 remain Conditional; public redistribution review remains open |
+| Part 2A review status | Historical submission status: In Review; DE-003 is now Done for local non-commercial MVP scope |
 
 ## 1. Objective and Scope
 
@@ -203,20 +203,20 @@ The approved prompt gives the AC ID ranges and category groups but not a separat
 
 ## 14. Operational Error Catalog and Residual Risk
 
-Residual limitations: the authorized smoke and one-month pilot results are recorded in Sections 18 and 20. A single monthly partition does not confirm broader quota/workload suitability or all provider behavior. The HTTP caller deadline is hard; timeout cleanup is requested asynchronously, and a blocked daemon worker may remain until the OS/network layer unwinds. Exact spatial acceptance threshold awaits evidence; filesystem changes across lifecycle, pointer, manifest and checkpoint files do not provide database ACID, but an activation journal supports rollback/recovery and the gate rejects inconsistent evidence. The 16 MiB cap and 900-second deadline are provisional.
+Residual limitations: smoke, monthly pilot and three-location sample results are recorded in Sections 18, 20 and 22. They verify local non-commercial MVP samples, not a full-year backfill, all provider behavior, or repeat workload. The reported fractional call cost is compared with current published limits in the DE-003 closeout below and the source registry; the estimate is not quota assurance. The HTTP caller deadline is hard; timeout cleanup is requested asynchronously, and a blocked daemon worker may remain until the OS/network layer unwinds. The DQ-011 threshold is approved and implemented as recorded in Section 22 and the source registry. Filesystem changes across lifecycle, pointer, manifest and checkpoint files do not provide database ACID, but an activation journal supports rollback/recovery and the gate rejects inconsistent evidence. The 16 MiB cap and 900-second deadline are provisional.
 
 ## 15. Part Gates and Pending Work
 
-- **Part 2A — In Review:** corrective actions and selected regression tests are recorded above and submitted for independent technical review. The full set of 28 TC scenarios remains pending; cases marked NOT EXECUTED are not claimed as passed.
-- **Part 3:** the authorized one-partition smoke test is recorded in Section 18 and the user-reported monthly pilot in Section 20. Broader workload/quota validation and any additional extraction remain pending; preserve response bytes, manifests and checkpoints in ignored local storage.
-- **Part 4:** reconcile dataset and produce validation report, license review evidence and technical gate recommendation.
+- **Part 2A:** corrective actions and regression evidence are recorded in this document; historical coverage limitations remain in the scenario traceability.
+- **Part 3:** user-run smoke, monthly pilot and three-location results are recorded in Sections 18, 20 and 22. Official Free/Open-Access terms and limits were rechecked for closeout; the cost comparison is an estimate, not full-year workload proof.
+- **DE-003 closeout:** Done for the local non-commercial MVP validation scope. It does not approve production use, a full-year backfill, or public redistribution. Keep source records Conditional and preserve raw evidence locally.
 
-DE-003 remains **In Progress**, not Done. SRC-001 and SRC-002 remain **Conditional**. Monthly workload and actual quotas, provider-confirmed model identification, licensing review for redistribution and full readiness remain pending.
+DE-003 is **Done** for its local non-commercial MVP scope. SRC-001 and SRC-002 remain **Conditional**. `provider_confirmed_model` remained `null` on every reported live run; requested ERA5 was not confirmed by provider response metadata. Public redistribution and combined CC BY 4.0/ODbL review remain pending. Any full-year/repeated workload requires a separate assessment.
 
 
 ## Part 2B — Operational Hardening & Regression Evidence
 
-- **Status**: `DE-003` remains `In Progress`; `SRC-001` and `SRC-002` remain `Conditional` (offline verification only, no live Open-Meteo calls).
+- **Historical review status:** At the Part 2B review snapshot, `DE-003` was `In Progress`, `SRC-001` and `SRC-002` were `Conditional`, and no live calls had been made in that review branch. Later user-run evidence and final local-MVP closeout are recorded in Sections 18, 20, 22 and 23.
 - **Offline Test Suite at Part 2B review**: 45/45 passed via `python -m pytest -q`. Subsequent corrective regressions are listed below with their current evidence; this historical count is not the current suite count.
 - **Dry-Run & CLI Safety**: `smoke_test` (1 partition, 168 records), `multi_location_test` (3 partitions, 2,160 records), and `historical_backfill` (36 partitions, 26,280 records) all passed with `network_accessed: false`; `--execute-live` remains blocked.
 - **Known Limitations**:
@@ -294,7 +294,7 @@ After independent review and authorization, the exact command from the repositor
 python scripts/validate_open_meteo.py --execute-live --phase smoke_test
 ```
 
-No live request was made while implementing or testing this branch. Broader Part 3 technical acceptance, monthly provider behavior, actual quota behavior and source licensing review remain pending.
+At the time this implementation branch was tested, no live request was made in that branch; broader Part 3 technical acceptance, observed monthly behavior, quota behavior and source licensing review were pending. Subsequent user-run evidence and current local-MVP closeout are recorded in Sections 20, 22 and 23.
 
 ### Part 3 Review Finding Traceability (Offline Only)
 
@@ -303,7 +303,7 @@ No live request was made while implementing or testing this branch. Broader Part
 | Reject unapproved retry, quality and error-catalog policies in live mode before constructing a client | `tests/test_de003_part3_runner.py::test_live_rejects_custom_auxiliary_configuration_before_client_creation` (four parameter cases) | Changes to `max_retries`, null warning threshold, enabled quality rule and HTTP 429 severity each return sanitized `REJECTED_CONFIGURATION`; injected client and storage factories are forbidden and `network_accessed` is false. `test_dry_run_still_accepts_custom_auxiliary_configuration` preserves dry-run overrides. |
 | Keep unexpected live exceptions out of console output while persisting safe error/checkpoint evidence and rolling back activation | `tests/test_de003_part3_runner.py::test_live_unexpected_exception_is_sanitized_and_persisted`; `test_checkpoint_write_failure_after_activation_rolls_back_snapshot` | Synthetic exception message includes a private URL/token marker; stdout/stderr contain neither marker nor traceback. Error type/status and OPEN incident are recorded; activation rollback is checked after checkpoint failure. No real network is used. |
 
-These tests exercise the runner with injected clients and local temporary storage only. Live auxiliary policy hashes are pinned to the canonical parsed contents of the reviewed repository files; changing those files intentionally requires code review and hash update before live execution can be enabled. Technical acceptance, live provider behavior, quota behavior and licensing review remain pending.
+These tests exercise the runner with injected clients and local temporary storage only. Live auxiliary policy hashes are pinned to the canonical parsed contents of the reviewed repository files; changing those files intentionally requires code review and hash update before live execution can be enabled. At that review snapshot, technical acceptance, live provider behavior, quota behavior and licensing review remained pending; later evidence and local-MVP closeout are recorded in Section 23.
 
 ## 20. Monthly Pilot Result (User Reported)
 
@@ -327,7 +327,7 @@ No raw response is included or modified by this documentation update. The result
 
 The earlier smoke result recorded in Section 18 showed requested coordinates (21.0285, 105.8542) and returned grid coordinates (21.0, 105.75), approximately **11.27 km** apart by the Haversine calculation documented there. Under the approved DQ-011 policy, this distance is WARNING and accepted with the offset recorded.
 
-DE-003 remains **In Progress** and SRC-001/SRC-002 remain **Conditional**. The later user-reported multi-location evidence is in Section 22. Broader full workload suitability, daily/monthly quota verification and licensing review remain pending. No conclusion is made that the license review is complete.
+At the time this monthly-pilot section was first recorded, broader workload suitability, official quota verification and release licensing review remained open. The later user-reported multi-location evidence is in Section 22; current closeout and official limits are summarized in Section 23. SRC-001/SRC-002 remain **Conditional**.
 
 ## 21. Multi-Location Live Phase Support (Offline Regression Evidence)
 
@@ -345,7 +345,7 @@ The pipeline validates and writes each partition independently. The whole-plan C
 | `test_multi_location_quarantine_rejects_global_gate_and_rolls_back_good_locations` | One malformed location is quarantined; global gate rejects and other newly accepted snapshots roll back. |
 | `test_multi_location_replay_and_resume_keep_exact_records_and_no_failed_activation`, `test_multi_location_failed_replay_quarantines_new_snapshot_and_preserves_only_prior_valid_active` | Replay/resume keep exactly 2,160 unique logical records; failed replay remains quarantined and does not replace the prior valid active snapshot. |
 
-These implementation tests use synthetic responses and temporary storage only and are distinct from the user-reported live result below. They do not establish provider quotas or overall workload suitability. DQ-011 now uses the approved threshold above. SRC-001 and SRC-002 remain Conditional, DE-003 remains In Progress, and daily/monthly quota and licensing reviews remain pending.
+These implementation tests use synthetic responses and temporary storage only and are distinct from the user-reported live result below. They do not establish provider quotas or overall workload suitability. DQ-011 uses the approved threshold above. SRC-001 and SRC-002 remain Conditional. Current DE-003 closeout is recorded in Section 23.
 
 ## 22. Multi-Location Live Result (User Reported)
 
@@ -372,4 +372,12 @@ The following evidence was supplied by the user as the result of a live `multi_l
 | License / timezones | `CC-BY-4.0`; UTC requested, response `GMT` |
 | Extraction and request evidence | `extraction_started_at_utc`, `extraction_completed_at_utc`, and `request_parameters` populated |
 
-The user also reported `X-RateLimit-*` headers: cost 1.7142857 per 30-day single-city request, limit 600.0, window 60 seconds, and remaining values 598.2857 → 596.5714 → 594.8571 (about 5.14 units total). A simple estimate at the same per-partition cost for 36 monthly partitions is about 61.71 units and 1.37 MB raw JSON. This is an estimate from three reported requests, not a quota/workload verification; daily and monthly quota limits remain pending authoritative documentation. Licensing review also remains pending. DE-003 remains **In Progress**; SRC-001 and SRC-002 remain **Conditional**.
+The user also reported `X-RateLimit-*` headers: cost 1.7142857 per 30-day single-city request, limit 600.0, window 60 seconds, and remaining values 598.2857 → 596.5714 → 594.8571 (about 5.14 units total). A simple estimate at the same per-partition cost for 36 monthly partitions is about 61.71 units and 1.37 MB raw JSON. The estimate is not full-year workload validation; official published limits and the local-MVP closeout are summarized below. Public redistribution licensing remains pending. DE-003 is **Done** for the local non-commercial MVP; SRC-001 and SRC-002 remain **Conditional**.
+
+## 23. DE-003 Closeout: Published Limits, Terms and Scope
+
+The official Open-Meteo [Pricing](https://open-meteo.com/en/pricing) and [Terms of Use](https://open-meteo.com/en/terms) pages were reviewed on 2026-12-20. Free/Open-Access limits are 600 calls/minute, 5,000/hour, 10,000/day and 300,000/month; Historical Weather API is listed as available in Free/Open-Access. The free API is strictly non-commercial, with personal learning and qualifying non-profit/educational uses given as examples. Limits are applied per IP address and application, and the provider reserves the right to block misuse. Paid plans provide a commercial-use license and customer endpoint, with different API availability by plan. These terms do not imply a paid subscription is required for this project's local non-commercial MVP.
+
+The user-reported observed cost was `1.7142857` units for each 30-day single-city request. At the same cost, 36 monthly partitions are estimated at `61.71` units and about `1.37 MB` of raw JSON. That is approximately 10.3% of the minute limit, 1.2% of the hourly limit, 0.6% of the daily limit and 0.02% of the monthly limit. This comparison assumes observed units map to provider quota accounting as expected; it is a planning estimate, not a full-year workload or quota guarantee. Retries and other applications sharing the IP/application add usage.
+
+The API service terms and data license are separate. Returned data is under [CC BY 4.0](https://open-meteo.com/en/license), which requires appropriate attribution and indication of modifications. Local, non-commercial MVP validation is closed. Any future public release, especially a combined Open-Meteo/OSM dataset, needs a separate release-time check of CC BY 4.0 attribution/modification duties and OSM [ODbL](https://opendatacommons.org/licenses/odbl/1-0/) obligations. `provider_confirmed_model` was `null` on every reported live run; the request for ERA5 must not be described as provider confirmation. DE-003 is **Done** for the local non-commercial MVP only; SRC-001 and SRC-002 remain **Conditional**.

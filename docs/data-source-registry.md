@@ -69,7 +69,11 @@ The forecast API documents current, hourly, daily and selected 15-minute variabl
 
 ### Access Requirements
 
-For non-commercial use, the public Free/Open-Access API does not require a key; current [Terms of Use](https://open-meteo.com/en/terms) set limits of fewer than 10,000 calls/day, 5,000/hour and 600/minute. The [pricing table](https://open-meteo.com/en/pricing) also lists a 300,000/month free-tier budget and Historical Weather API availability in the Free/Open-Access column. Paid subscription access uses the customer endpoint and grants a commercial-use license; the plan matrix differentiates API availability, with Historical Weather not listed for Standard but listed for Professional and Enterprise. These distinctions do not establish that this project must purchase a subscription: planned educational/non-commercial use and exact access/workload remain subject to DE-003 validation. API service terms govern service use; they are distinct from the CC BY 4.0 license governing returned data. Call accounting can count long date ranges or many variables as multiple/fractional calls. **Status: Verified** for published terms and plan table; **Pending Technical Validation** for actual connectivity and workload/quota behavior in DE-003.
+The official [Pricing page](https://open-meteo.com/en/pricing) lists Historical Weather API in the Free/Open-Access column and publishes limits of 600 calls/minute, 5,000/hour, 10,000/day and 300,000/month. The [Terms of Use](https://open-meteo.com/en/terms) specify free API use is strictly non-commercial, define examples including personal learning and public/non-profit work, apply limits per IP address and application, and reserve the right to block misuse. Paid subscriptions provide a commercial-use license and a customer endpoint; plan availability differs (Historical Weather is listed for Professional and Enterprise, not Standard). These distinctions do not imply this non-commercial MVP requires a paid subscription. Service access terms are separate from the returned-data license: the data is CC BY 4.0, requiring attribution and indication of modifications. **Official terms/limits reviewed 2026-12-20.** Local MVP connectivity and the three-location workload were exercised; the estimated 36-partition workload comparison is planning evidence only. Retries and other applications using the same IP/application add usage. Public redistribution, including any combined weather/OSM derivative, requires a separate release-time review.
+
+#### Free/Open-Access Workload Estimate (Planning Only)
+
+The user-reported observed cost was `1.7142857` units per 30-day single-city request. Applying that cost to 36 monthly partitions gives approximately `61.71` units and `1.37 MB` estimated raw JSON. Compared with the published Free/Open-Access limits, this is approximately 10.3% of the per-minute limit, 1.2% of the hourly limit, 0.6% of the daily limit and 0.02% of the monthly limit (the comparison assumes the reported cost units map to quota accounting as expected). This is a planning estimate, not a guarantee: retries and other applications sharing the IP/application add usage, and actual end-to-end one-year workload/repeatability is not established by three locations over one month. Review official [pricing](https://open-meteo.com/en/pricing) and [terms](https://open-meteo.com/en/terms) before a changed workload or public release.
 
 ### Geographic Coverage
 
@@ -93,11 +97,11 @@ JSON is the preferred raw preservation format; API docs also expose CSV and XLSX
 |---|---|---|
 | Data license | API data from free and paid subscriptions are provided under CC BY 4.0; attribution and modification indication are required | Verified — [license](https://open-meteo.com/en/license), [Terms](https://open-meteo.com/en/terms) |
 | API service terms | Free API is non-commercial and subject to call limits/service terms; these govern service access separately from the CC BY data license | Verified — [Terms](https://open-meteo.com/en/terms) |
-| Public historical access | Pricing matrix lists Historical Weather API for Free/Open-Access; this does not prove connectivity or service guarantee | Verified as published availability — [Pricing](https://open-meteo.com/en/pricing); test pending DE-003 |
+| Public historical access | Historical Weather API is listed for Free/Open-Access; user-run smoke, monthly and three-location samples were accepted, without an uptime guarantee | Verified — [Pricing](https://open-meteo.com/en/pricing); local MVP validation recorded in DE-003 |
 | Paid access | Paid customer endpoint grants commercial-use service license; Historical Weather is not listed for Standard, but is for Professional/Enterprise | Verified — [Pricing](https://open-meteo.com/en/pricing) |
 | Redistribution | CC BY permits sharing/adaptation with attribution, but service terms, upstream dataset terms, and response-specific metadata still need review | Partially Verified; Pending License Review for intended publication |
-| Commercial use | Free API service is not for commercial use; data license alone does not grant commercial API access | Verified |
-| Combined derivatives | Review CC BY attribution and any upstream dataset-specific terms for each selected model before redistributing a combined database | Pending License Review |
+| Commercial use | Free API service is non-commercial; the data license alone does not grant commercial API service access | Verified — [Terms](https://open-meteo.com/en/terms), [Pricing](https://open-meteo.com/en/pricing) |
+| Combined derivatives | For any public release combining Open-Meteo CC BY 4.0 data with OSM ODbL data, perform a separate release-time license and attribution review | Pending release-time review |
 
 ### Data Quality Risks
 
@@ -119,16 +123,18 @@ Risk identification: **Partially Verified** (service docs support model/grid/ter
 4. Separate historical and forecast records and model identifiers. Re-fetch a controlled recent overlap for reconciliation; make backfills idempotent by location/model/variable/time and preserve changed raw snapshots.
 5. Validate requested versus returned location, expected timestamps, null rates, units, timezone and variable arrays before transformation. No production cadence is selected by this registry.
 
-Status: **Pending Technical Validation**. No API call, backfill, or payload validation has been run.
+Status: **Validated for local non-commercial MVP scope** (DE-003 user-run smoke, monthly and three-location sample evidence). Full one-year workload and public redistribution remain outside this closure; no raw payload is committed.
 
 ### Verification Status
 
 | Claim area | Status | Evidence / next action |
 |---|---|---|
-| Endpoint, parameters, formats | Verified | Current official endpoint documentation reviewed; capture a sample in DE-003 |
-| Published free-service limits and plan availability | Verified | [Terms](https://open-meteo.com/en/terms) and [pricing](https://open-meteo.com/en/pricing) reviewed; no purchase conclusion; test access/workload in DE-003 |
+| Endpoint, parameters, formats | Verified | Official endpoint documentation and user-run local MVP samples recorded in DE-003 |
+| Published free-service limits and plan availability | Verified | [Terms](https://open-meteo.com/en/terms) and [pricing](https://open-meteo.com/en/pricing), reviewed 2026-12-20; 36-partition cost comparison is an estimate, not full-year workload proof |
 | Global model coverage and resolution | Verified | [Historical API](https://open-meteo.com/en/docs/historical-weather-api) and [Forecast API](https://open-meteo.com/en/docs) reviewed; test three MVP coordinates and selected fields |
-| Live availability and actual output | Pending Technical Validation | DE-003: connectivity, response schema, timestamps, units, returned grid coordinates |
+| Live availability and actual output for local MVP samples | Verified from user-run evidence | DE-003 records accepted smoke, monthly and three-location runs; raw response content remains local |
+| Provider-confirmed model metadata | Limitation | `provider_confirmed_model` remained `null` on all reported live runs; requested ERA5 is not provider confirmation |
+| Public redistribution and combined-source licensing | Pending release-time review | Recheck CC BY attribution/modification notice and ODbL implications before any public release |
 | Intended public/commercial derivative use | Pending License Review | Review selected upstream model terms and publication scenario |
 
 ## 6. SRC-002 - Geofabrik / OpenStreetMap
@@ -264,18 +270,18 @@ These sources appear in existing project scope but are not assessed by DE-002. R
 
 | Source | Decision | Rationale | Conditions to advance |
 |---|---|---|---|
-| SRC-001 Open-Meteo | **Conditional** | Global coverage and documented APIs suit prototype; free API service is non-commercial, historical values are model-derived and resolution may not support fine urban comparisons. Public historical access is listed in pricing, but no live sample tested. | DE-003 confirms three-city requests, one-year history access, response metadata, quota/cost fit and repeatability; licensing review confirms intended distribution. |
+| SRC-001 Open-Meteo | **Conditional** | Local non-commercial MVP smoke, monthly and three-location samples passed; official free limits and service/data license distinctions are documented. `provider_confirmed_model` remained null. No claim of one-year workload validation or public redistribution approval. | Revisit if service terms, plan rules or model/schema change; assess one-year workload when proposed; perform separate attribution and license review before public release. |
 | SRC-002 Geofabrik / OSM | **Conditional** | Public Vietnam extracts, frequent updates, documented diffs and checksums support a practical pipeline; OSM quality varies, extract bounds are not authoritative, files are sizable, and ODbL derivative obligations need review. No file/checksum tested. | DE-004 confirms download/readability/checksum, and DE-005 profiles target layers and coverage; licensing review confirms derivative publication approach. |
 
 Neither source is approved for production/public redistribution by this registry. Approval remains conditional in line with the Sprint 0 baseline gate.
 
 ## 9. Outstanding Risks and Open Questions
 
-1. Can the public non-commercial Historical Weather API support the planned one-year backfill and workload? Pricing lists historical access in Free/Open-Access and paid endpoint availability differs; verify connectivity, quotas and workload in DE-003 without presuming a purchase is required.
+1. Can the published Free/Open-Access limits and estimated fractional call accounting support a future full-year/repeated workload? Historical endpoint availability and current sample access are verified; a full-year workload has not been run, and no paid subscription is presumed necessary for non-commercial use.
 2. Which exact weather model and variables support stable, comparable hourly data for the three MVP cities, and what are the actual requested/returned coordinates?
 3. Are hourly model-grid weather values methodologically suitable for the intended urban-scale spatial comparison with selected OSM features?
 4. Which Geofabrik format and OSM tags/layers meet baseline requirements, and can local hardware handle the selected extract and replay approach?
-5. What exact ODbL duties apply to the proposed combined weather/OSM database and any public output? Requires use-case-specific license review.
+5. What exact CC BY 4.0 attribution/modification and ODbL duties apply to any combined public weather/OSM release? Requires separate release-time, use-case-specific review.
 6. What is the practical publication latency and retention window for timestamped Vietnam snapshots and `.osc.gz` diffs?
 7. Which authoritative/approved project boundary will define Vietnam and the three cities? Geofabrik extract bounds are not that boundary.
 8. How will source model revisions, schema changes and OSM diff gaps be detected and repaired?
@@ -314,3 +320,4 @@ Checked 2026-12-17. Live pages may change; store access date alongside future te
 |---|---|---|
 | 1.0 | 2026-12-17 | Initial evidence-based registry for Open-Meteo and Geofabrik/OSM; separates documentation review from technical validation and license review. |
 | 1.1 | 2026-12-17 | Addressed revisions REV-001 through REV-005: clarified access versus data licensing, recorded Geofabrik page sizes, added deferred-source rows, evidence links, and role-based governance metadata. |
+| 1.2 | 2026-12-20 | Recorded DE-003 local non-commercial MVP evidence, current Free/Open-Access limits and workload estimate; retained conditional source decisions and release-time combined-license review. |

@@ -69,7 +69,7 @@ Establish the project foundation, verify data source feasibility, understand rea
 | ------- | ----------------------------------------- | -------- | ----------- |
 | DE-001  | Project Initialization                    | P0       | Done        |
 | DE-002  | Data Source Registry                      | P0       | Done        |
-| DE-003  | Open-Meteo API Validation                 | P0       | In Progress |
+| DE-003  | Open-Meteo API Validation                 | P0       | Done        |
 | DE-004  | Geofabrik Data Validation                 | P0       | To Do       |
 | DE-005  | Data Profiling                            | P1       | To Do       |
 | DE-006  | Data Collection Scope & Frequency         | P1       | To Do       |
@@ -144,17 +144,17 @@ Establish the project foundation, verify data source feasibility, understand rea
 **Acceptance Criteria:**
 
 - [X] Successfully connect to the official API (verified by the accepted LOC-001 smoke and monthly-pilot runs).
-- [ ] Retrieve sample weather data for selected Vietnamese locations.
+- [X] Retrieve sample weather data for the three selected Vietnamese locations (user-reported 3/3 accepted multi-location run).
 - [X] Retrieve sample historical weather data (LOC-001 January 2025 monthly pilot).
 - [X] Preserve the original API response in local ignored storage; raw data is not committed.
-- [ ] Record request parameters and extraction timestamps.
+- [X] Record request parameters and extraction timestamps (populated in all reported multi-location manifests).
 - [X] Verify response structure, units, and timezone information (monthly-pilot quality PASS; request timezone UTC).
-- [X] Test basic timeout and error handling with the existing offline regression suite; provider-side failure behavior remains unverified.
-- [X] Document API limitations; quota/workload and licensing limitations remain open.
+- [X] Test basic timeout and error handling with the offline regression suite; provider-side failure behavior beyond the reported requests remains unverified.
+- [X] Document API limits, free non-commercial terms, CC BY 4.0 duties, and the remaining public redistribution review.
 
-**Implementation Notes (Parts 1–3):** Core configuration, validation and controlled runner are implemented. The user has reported a live `multi_location_test` for 2025-01-01 through 2025-01-30: Completion Gate `ACCEPTED`, 3/3 partitions `COMPLETED`, 2,160/2,160 logical records, and zero missing, unexpected, duplicate, malformed or blocking incidents. LOC-001/Hanoi: 11.27 km DQ-011 WARNING, batch `1eeca5ad-2cc4-4dda-9d66-9d3989af061d`, raw SHA-256 `a86c6adbd5598d20490dcf3be89ee0e098ba549c064d89088e7e783b10644dc7`; LOC-002/Da Nang: 7.92 km PASS, batch `332f6246-02d8-4742-9b4b-e9bd7afe657e`, raw SHA-256 `9397bc92afed0998e39d2c4314caadea650fb0bf281535d92b98d7a8d9fd5555`; LOC-003/Ho Chi Minh City: 15.45 km WARNING, batch `2b08325d-8733-4630-ae4c-d2969efb5c39`, raw SHA-256 `7f87afd6b55e93197b66f688d7bae5c01facd2d2f6754c7fb639db62718abb23`. Each reported 720/720 timestamps, zero nulls across eight variables, one attempt/no retries, HTTP 200, and `data_quality_status=PASS`; requested model `era5`, provider-confirmed model `null`; CC-BY-4.0; UTC requested and GMT returned. Extraction timestamps and request parameters were populated. The approved DQ-011 policy uses Haversine R=6371.0088 km: <=10 km PASS, >10 and <=20 km WARNING/accepted, >20 km FAIL/block activation. Raw response files remain local and out of Git. Reported rate-limit headers imply about 5.14 units across these three requests; a 36-partition estimate is about 61.71 units and 1.37 MB, but this does not verify daily/monthly quotas or overall workload. Those quota checks and licensing review remain pending. DE-003 remains In Progress; SRC-001 and SRC-002 remain Conditional.
+**Implementation Notes (Parts 1–3):** DE-003 is closed for the local non-commercial MVP scope. The user-reported live `multi_location_test` for 2025-01-01 through 2025-01-30 had Completion Gate `ACCEPTED`, 3/3 partitions `COMPLETED`, 2,160/2,160 logical records, and zero missing, unexpected, duplicate, malformed or blocking incidents. LOC-001/Hanoi: 11.27 km DQ-011 WARNING, batch `1eeca5ad-2cc4-4dda-9d66-9d3989af061d`, raw SHA-256 `a86c6adbd5598d20490dcf3be89ee0e098ba549c064d89088e7e783b10644dc7`; LOC-002/Da Nang: 7.92 km PASS, batch `332f6246-02d8-4742-9b4b-e9bd7afe657e`, raw SHA-256 `9397bc92afed0998e39d2c4314caadea650fb0bf281535d92b98d7a8d9fd5555`; LOC-003/Ho Chi Minh City: 15.45 km WARNING, batch `2b08325d-8733-4630-ae4c-d2969efb5c39`, raw SHA-256 `7f87afd6b55e93197b66f688d7bae5c01facd2d2f6754c7fb639db62718abb23`. Each reported 720/720 timestamps, zero nulls across eight variables, one attempt/no retries, HTTP 200, and `data_quality_status=PASS`; requested model `era5`, provider-confirmed model `null`; CC-BY-4.0; UTC requested and GMT returned. Extraction timestamps and request parameters were populated. DQ-011 uses Haversine R=6371.0088 km: <=10 km PASS, >10 and <=20 km WARNING/accepted, >20 km FAIL/block activation. Official Free/Open-Access limits and service/data terms are documented in the source registry. Reported rate-limit headers imply about 5.14 units across these three requests; a 36-partition estimate is about 61.71 units and 1.37 MB, but this remains a planning estimate. Retry traffic and other applications sharing the IP add usage. Raw response files remain local and out of Git. `provider_confirmed_model` was null on all live runs and ERA5 must not be described as provider-confirmed. DE-003 is Done for local non-commercial MVP; SRC-001 and SRC-002 remain Conditional. Any public release, especially a combined weather/OSM derivative, requires a separate release-time license review.
 
-**Status:** In Progress
+**Status:** Done (local non-commercial MVP scope; no production or public redistribution approval implied)
 
 ### DE-004 — Geofabrik Data Validation
 
@@ -331,7 +331,7 @@ Detailed tasks will be defined during the planning stage of each sprint.
 
 | ID     | Description                                                   | Related Task | Status | Resolution                               |
 | ------ | ------------------------------------------------------------- | ------------ | ------ | ---------------------------------------- |
-| BL-001 | Multi-location live validation and broader Open-Meteo quota/workload suitability remain unverified | DE-003       | Open   | Independently review the guarded implementation; keep quota/workload assessment pending |
+| BL-001 | DE-003 local non-commercial MVP validation and documented quota estimate | DE-003       | Resolved | Three-location live run accepted and official Free/Open-Access limits compared with the planned workload; public redistribution and combined CC BY 4.0/ODbL review remain tracked under SRC-001/SRC-002 |
 | BL-002 | Geofabrik file integrity and usability have not been tested   | DE-004       | Open   | Download and inspect sample data         |
 | BL-003 | Final data collection scope has not been approved             | DE-006       | Open   | Review profiling and resource assessment |
 | BL-004 | Spatial and temporal integration feasibility remains untested | DE-007       | Open   | Perform integration proof of concept     |
@@ -367,11 +367,12 @@ A task is considered Done only when:
 | ------- | -------------------------------------------------------- |
 | 1.0     | Initial project backlog and Sprint 0 task specifications |
 | 1.1     | Record DE-003 smoke/monthly evidence and guarded multi-location offline implementation |
+| 1.2     | Close DE-003 for local non-commercial MVP; record official limits and remaining redistribution conditions |
 
 ---
 
 **Current Sprint:** Sprint 0
 
-**Current Task:** DE-003 - Open-Meteo API Validation
+**Current Task:** DE-004 - Geofabrik Data Validation
 
-**Next Task:** DE-004 - Geofabrik Data Validation
+**Next Task:** DE-005 - Data Profiling
