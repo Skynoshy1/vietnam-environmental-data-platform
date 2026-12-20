@@ -75,7 +75,7 @@ def run_partition_workflow(*, config: dict[str, Any], phase: str, client: Any, s
                     )
                     preserved_integrity = validate_integrity_and_provenance(
                         raw_bytes, manifest_data.get("raw_sha256", ""), manifest_data,
-                        {"source_id", "provider", "batch_id", "logical_partition_id", "location_id", "requested_model", "request_parameters", "requested_start_date", "requested_end_date", "extracted_at_utc", "http_status", "attempt_count", "execution_status", "data_quality_status", "quality_policy_version", "quality_policy_sha256", "configuration_sha256", "license", "source_reference", "raw_file", "raw_file_relative_path", "raw_file_size_bytes", "raw_sha256"},
+                        {"source_id", "provider", "batch_id", "logical_partition_id", "location_id", "requested_model", "request_parameters", "requested_start_date", "requested_end_date", "extracted_at_utc", "extraction_started_at_utc", "extraction_completed_at_utc", "http_status", "attempt_count", "execution_status", "data_quality_status", "quality_policy_version", "quality_policy_sha256", "configuration_sha256", "license", "source_reference", "raw_file", "raw_file_relative_path", "raw_file_size_bytes", "raw_sha256"},
                     )
                     preserved_quality["checks"].update(preserved_integrity["checks"])
                     for timestamp in payload_data.get("hourly", {}).get("time", []):
@@ -144,7 +144,7 @@ def run_partition_workflow(*, config: dict[str, Any], phase: str, client: Any, s
             persisted_raw = b""
         integrity = validate_integrity_and_provenance(
             persisted_raw, persisted["raw_sha256"], persisted,
-            {"source_id", "provider", "batch_id", "logical_partition_id", "location_id", "requested_model", "request_parameters", "requested_start_date", "requested_end_date", "extracted_at_utc", "http_status", "attempt_count", "execution_status", "data_quality_status", "quality_policy_version", "quality_policy_sha256", "configuration_sha256", "license", "source_reference", "raw_file", "raw_file_relative_path", "raw_file_size_bytes", "raw_sha256"},
+            {"source_id", "provider", "batch_id", "logical_partition_id", "location_id", "requested_model", "request_parameters", "requested_start_date", "requested_end_date", "extracted_at_utc", "extraction_started_at_utc", "extraction_completed_at_utc", "http_status", "attempt_count", "execution_status", "data_quality_status", "quality_policy_version", "quality_policy_sha256", "configuration_sha256", "license", "source_reference", "raw_file", "raw_file_relative_path", "raw_file_size_bytes", "raw_sha256"},
         )
         quality["checks"].update(integrity["checks"])
         quality["errors"].extend(integrity["errors"])

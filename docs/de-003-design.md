@@ -264,7 +264,7 @@ Source commit: `15b5984a1b5eb96cf6cc3ab3f6ee41be636df786` (`origin/main`). The a
 
 The two findings identified during the initial run were corrected and their regression tests now pass. TC-018 remains synthetic acceptance coverage, not provider validation. No live API or external dataset was used.
 
-## 18. Part 3 Controlled Live Smoke Runner and Observed Result
+## 18. Part 3 Controlled Live Runner and Smoke Result
 
 The CLI remains dry-run by default. Live execution requires both `--execute-live` and an explicit allowed phase; a changed configuration, an unapproved policy hash, or a plan outside its exact scope is rejected before constructing the HTTP client. The runner uses the configured Open-Meteo endpoint, existing retry policy, the tighter configured execution deadline, configured maximum response size, local raw storage, quality/provenance checks, persisted manifest/checkpoint, quarantine and the disk-backed Completion Gate. Output summarizes status and error IDs/codes without printing response bodies, request payloads or exception text. If the final gate rejects after activation, the committed activation journal is used to roll back lifecycle/pointer state and the checkpoint is marked FAILED.
 
@@ -327,4 +327,22 @@ No raw response is included or modified by this documentation update. The result
 
 The earlier smoke result recorded in Section 18 showed requested coordinates (21.0285, 105.8542) and returned grid coordinates (21.0, 105.75), approximately **11.27 km** apart by the Haversine calculation documented there. No spatial acceptance threshold is set here; DQ-011 remains pending decision/evidence.
 
-DE-003 remains **In Progress** and SRC-001 remains **Conditional**. Multi-location/full workload validation, request-parameter and extraction-time evidence not recorded above, quota suitability and licensing review remain pending. No conclusion is made that the license review is complete.
+DE-003 remains **In Progress** and SRC-001 remains **Conditional**. Broader multi-location/full workload validation, request-parameter and extraction-time evidence not recorded above, quota suitability and licensing review remain pending. No conclusion is made that the license review is complete.
+
+## 21. Multi-Location Live Phase Support (Offline Regression Evidence)
+
+The runner accepts `--execute-live --phase multi_location_test` only for the approved configuration: LOC-001 / Hanoi, LOC-002 / Da Nang and LOC-003 / Ho Chi Minh City; 2025-01-01 through 2025-01-30; one 720-timestamp partition per location; 2,160 total logical timestamps. Existing explicitly gated `smoke_test` and `monthly_pilot` scopes remain available. `historical_backfill` and phases outside these three remain blocked before client creation. The existing repository-config hash and scope fingerprint lock model, variables, request units, timezone, locations, dates and quality settings. Pinned SHA-256 checks reject modified retry, quality-rule or error-catalog files before client construction. Dry-run remains the default.
+
+The pipeline validates and writes each partition independently. The whole-plan Completion Gate can accept only when all three partitions have complete records, quality evidence, disk-backed manifest/checksum, ACTIVE lifecycle, matching pointer and COMPLETED checkpoint. If a partition fails or is quarantined, any newly activated snapshots from that run are rolled back before the runner returns. Existing resume/replay logic is covered offline for unique 2,160-record results and does not activate a failed replay snapshot; a previously valid active version may be retained when a replay is quarantined.
+
+| Regression evidence | What it verifies |
+|---|---|
+| `test_multi_location_dry_run_is_three_partitions_and_2160_timestamps` | Three exact partitions and no client construction/network in dry-run. |
+| `test_multi_location_changed_project_scope_rejected_before_client` and `test_multi_location_auxiliary_policy_override_rejected_before_client` | Location, date, model, variables, units, timezone, quality, retry and catalog overrides are rejected before client construction. |
+| `test_multi_location_success_gate_and_per_partition_evidence` | Synthetic success across all three locations; exact gate counts and per-partition request parameters, extraction start/end, requested/returned coordinates, model provenance, manifest, checksum, lifecycle, pointer and checkpoint. The provider-confirmed model remains empty when absent from the synthetic response. |
+| `test_multi_location_retry_is_recorded_in_partition_manifest` | An injected offline HTTP session returns a retryable 503 then 200 for one location; the gate accepts only after recovery and that partition manifest records both attempts. |
+| `test_multi_location_partial_failure_rolls_back_other_accepted_partitions` | One location's HTTP failure prevents global acceptance and rolls back the other two partitions. |
+| `test_multi_location_quarantine_rejects_global_gate_and_rolls_back_good_locations` | One malformed location is quarantined; global gate rejects and other newly accepted snapshots roll back. |
+| `test_multi_location_replay_and_resume_keep_exact_records_and_no_failed_activation`, `test_multi_location_failed_replay_quarantines_new_snapshot_and_preserves_only_prior_valid_active` | Replay/resume keep exactly 2,160 unique logical records; failed replay remains quarantined and does not replace the prior valid active snapshot. |
+
+These are offline tests using synthetic responses and temporary storage only. No live multi-location request has been executed in this implementation. They do not establish provider quotas or overall workload suitability. No spatial acceptance cutoff is set: DQ-011 remains pending decision/evidence. SRC-001 remains Conditional, DE-003 remains In Progress, and licensing review remains pending.
