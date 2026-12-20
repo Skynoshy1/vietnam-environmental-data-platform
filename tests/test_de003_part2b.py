@@ -30,7 +30,7 @@ def _load_configs() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], dic
     return (
         fixture_config(),
         load_yaml(root / "retry-policy.yaml", {"schema_version", "connect_timeout_seconds", "read_timeout_seconds", "execution_deadline_seconds", "max_retries", "base_delay_seconds", "backoff_multiplier", "jitter_enabled", "retryable_http_statuses", "respect_retry_after", "retryable_exception_names", "max_total_response_bytes", "pause_on_systemic_failure"}),
-        load_yaml(root / "data-quality-rules.yaml", {"schema_version", "policy_version", "null_policy", "rules", "variable_overrides"}),
+        load_yaml(root / "data-quality-rules.yaml", {"schema_version", "policy_version", "null_policy", "rules", "variable_overrides", "spatial_policy"}),
         load_yaml(root / "error-catalog.yaml", {"schema_version", "errors"}),
     )
 

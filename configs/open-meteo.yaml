@@ -52,8 +52,8 @@ limits:
 quality:
   policy_version: dq-1.0
   config_hash_algorithm: sha256
-  max_spatial_distance_km: null
-  spatial_threshold_status: pending_evidence
+  max_spatial_distance_km: 20.0
+  spatial_threshold_status: approved_threshold
 
 scope_approval:
   approval_id: DE003-APPROVED-SCOPE-2025-V2

@@ -22,7 +22,7 @@ from src.utils.config import ConfigurationError, configuration_hash, load_projec
 
 APPROVED_LIVE_AUX_CONFIG_SHA256 = {
     "retry_policy": "e0422f3f89d4ec6bdab6f69ab18a6cc0e2807d3560428cb81203d85aa6eccc8c",
-    "quality_policy": "1cf8e887ba1d6acea230368917c802022410ac01c2bb297190e6245558227565",
+    "quality_policy": "e097b0c9ed440a4c363875e9b19eea8e261db48b205802576eb1ce30cadf1e0b",
     "error_catalog": "ddbf0faf2182534cb9dd5a31ab358745d120a0a0882aa7400e73b27f6305139c",
 }
 

@@ -20,7 +20,7 @@ def expected_timestamps(start: date, end_inclusive: date) -> list[str]:
     return values
 
 
-def validate_response(body: bytes, start: date, end_inclusive: date, variables: dict[str, dict[str, Any]], null_policy: dict[str, Any], expected_units: dict[str, str], null_threshold_overrides: dict[str, float] | None = None, requested_coordinates: tuple[float, float] | None = None, expected_model: str | None = None, quality_policy_version: str | None = None, quality_policy_sha256: str | None = None) -> dict[str, Any]:
+def validate_response(body: bytes, start: date, end_inclusive: date, variables: dict[str, dict[str, Any]], null_policy: dict[str, Any], expected_units: dict[str, str], null_threshold_overrides: dict[str, float] | None = None, requested_coordinates: tuple[float, float] | None = None, expected_model: str | None = None, quality_policy_version: str | None = None, quality_policy_sha256: str | None = None, spatial_policy: dict[str, Any] | None = None) -> dict[str, Any]:
     result: dict[str, Any] = {"status": "FAIL", "checks": {}, "errors": [], "metrics": {}, "quality_policy_version": quality_policy_version, "quality_policy_sha256": quality_policy_sha256}
     def not_evaluated(reason: str, rule_ids: tuple[str, ...]) -> None:
         for rule_id in rule_ids:
@@ -150,7 +150,15 @@ def validate_response(body: bytes, start: date, end_inclusive: date, variables: 
     spatial_status = "NOT_EVALUATED"
     if requested_coordinates is not None:
         distance = spatial_difference_km(requested_coordinates, (payload["latitude"], payload["longitude"]))
-        result["metrics"].update({"requested_returned_distance_km": distance, "spatial_threshold_status": "PENDING_EVIDENCE"})
+        if spatial_policy is not None:
+            pass_max = float(spatial_policy["pass_max_distance_km"])
+            warning_max = float(spatial_policy["warning_max_distance_km"])
+            spatial_status = "PASS" if distance <= pass_max else "WARNING" if distance <= warning_max else "FAIL"
+            result["metrics"].update({"requested_returned_distance_km": distance, "spatial_threshold_status": "APPROVED_THRESHOLD", "spatial_policy": dict(spatial_policy)})
+            if spatial_status == "FAIL":
+                errors.append({"code": "DQ_SPATIAL_INVALID", "rule_id": "DQ-011", "expected": f"distance <= {warning_max} km", "observed": distance, "root_cause_status": "UNDETERMINED"})
+        else:
+            result["metrics"].update({"requested_returned_distance_km": distance, "spatial_threshold_status": "PENDING_EVIDENCE"})
     result["checks"]["DQ-011"] = spatial_status
     if result["checks"]["DQ-002"] == "FAIL":
         result["checks"]["DQ-012"] = "NOT_EVALUATED"

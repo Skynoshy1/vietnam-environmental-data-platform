@@ -98,7 +98,7 @@ Config hash: SHA-256 of canonical JSON encoding of the parsed Open-Meteo YAML ma
 | DQ-008 | Units | Compare actual `hourly_units` values to expected configuration |
 | DQ-009 | Temporal consistency/timezone | Expected UTC timestamps and UTC offset 0 |
 | DQ-010 | Raw file integrity | Recompute byte length and SHA-256 and compare manifest |
-| DQ-011 | Spatial coordinates | Validate numeric/range; record requested-to-returned distance; threshold pending evidence |
+| DQ-011 | Spatial coordinates | Haversine with R=6371.0088 km; <=10.0 PASS, >10.0 and <=20.0 WARNING (accepted, retain spatial warning), >20.0 FAIL and block activation; preserve requested and returned coordinates |
 | DQ-012 | Provenance metadata | Required metadata fields must exist; missing metadata fails |
 
 Quality statuses are PASS, WARNING, FAIL or NOT_EVALUATED. Null arrays/missing timestamps are separately visible from null values. If prerequisite schema checks fail, dependent checks are NOT_EVALUATED with a reason. Safe independent checks collect multiple errors. No raw repair, null imputation or coordinate snapping occurs. Policy version and canonical config hash accompany each validation; a policy change creates a traceable new validation result.
@@ -181,7 +181,7 @@ The approved prompt gives the AC ID ranges and category groups but not a separat
 | AC-013 | Detect nulls with expected-position denominator and provisional thresholds | `quality_engine.py`, YAML | TC-005/006 and threshold-change fixture | IMPLEMENTED - NOT TESTED |
 | AC-014 | Validate all eight arrays, numeric types and approved physical constraints | `quality_engine.py`, YAML | TC-007 and array/value fixtures | OFFLINE TEST PASSED - malformed arrays and model mismatch |
 | AC-015 | Validate units, checksum and required provenance (DQ-008/010/012) | `quality_engine.py` | Unit/hash/metadata fixtures | OFFLINE TEST PASSED - mandatory units and manifest integrity |
-| AC-016 | Record spatial discrepancy without unsupported cutoff (DQ-011) | `spatial_difference_km`; config pending | Coordinate fixture; threshold review | BLOCKED - spatial acceptance threshold still awaits evidence |
+| AC-016 | Enforce approved spatial discrepancy thresholds (DQ-011) | `spatial_difference_km`, `configs/data-quality-rules.yaml`, `quality_engine.py` | `test_dq011_approved_spatial_distance_statuses`; `test_dq011_failure_quarantines_snapshot_and_blocks_gate` | OFFLINE TEST PASSED - PASS/WARNING/FAIL boundaries and gate rejection |
 | AC-017 | Separate quality from operational errors and use stable codes | `error-catalog.yaml`, `errors.py` | Catalog uniqueness and error fixtures | IMPLEMENTED - NOT TESTED |
 | AC-018 | Collect safe independent errors and mark dependent checks not evaluated | `quality_engine.py` | Multi-error/prerequisite failure fixtures | OFFLINE TEST PASSED - NOT_EVALUATED and structured malformed response |
 | AC-019 | Use bounded retries, jitter, Retry-After and retry eligibility | `retry-policy.yaml`, `open_meteo.py` | TC-010/011/012 | OFFLINE TEST PASSED - Retry-After, jitter floor and ChunkedEncodingError |
@@ -286,7 +286,7 @@ The raw response remains in the local ignored data store and is not included in 
 
 The requested-to-returned coordinate distance is approximately **11.27 km**, calculated with the Haversine great-circle formula:
 
-`d = 2 * R * asin(sqrt(sin(dlat/2)^2 + cos(lat1) * cos(lat2) * sin(dlon/2)^2))`, where `lat1`, `lon1`, `lat2` and `lon2` are radians, `dlat = lat2 - lat1`, `dlon = lon2 - lon1`, and `R = 6371.0088 km` (mean Earth radius). This is a descriptive discrepancy only. No evidence-backed business threshold is available, so DQ-011 remains `pending_evidence`; the distance is not declared a pass/fail criterion.
+`d = 2 * R * asin(sqrt(sin(dlat/2)^2 + cos(lat1) * cos(lat2) * sin(dlon/2)^2))`, where `lat1`, `lon1`, `lat2` and `lon2` are radians, `dlat = lat2 - lat1`, `dlon = lon2 - lon1`, and `R = 6371.0088 km` (mean Earth radius). The approved grid-offset policy reflects the supplied rationale that ERA5 coordinates use a 0.25° × 0.25° grid with a nearest-node offset of about 19.0–19.5 km in Vietnam: distances <=10.0 km PASS; >10.0 and <=20.0 km WARNING and accepted with the warning retained; >20.0 km FAIL and blocks activation. Requested and returned coordinates remain unchanged in the manifest.
 
 After independent review and authorization, the exact command from the repository root is:
 
@@ -325,9 +325,9 @@ The following live-run result was supplied by the user. The command they ran was
 
 No raw response is included or modified by this documentation update. The result is user-reported evidence; it is distinct from the smoke-run artifact inspected earlier. A successful single partition does not establish the quota or workload suitability of a larger extraction.
 
-The earlier smoke result recorded in Section 18 showed requested coordinates (21.0285, 105.8542) and returned grid coordinates (21.0, 105.75), approximately **11.27 km** apart by the Haversine calculation documented there. No spatial acceptance threshold is set here; DQ-011 remains pending decision/evidence.
+The earlier smoke result recorded in Section 18 showed requested coordinates (21.0285, 105.8542) and returned grid coordinates (21.0, 105.75), approximately **11.27 km** apart by the Haversine calculation documented there. Under the approved DQ-011 policy, this distance is WARNING and accepted with the offset recorded.
 
-DE-003 remains **In Progress** and SRC-001 remains **Conditional**. Broader multi-location/full workload validation, request-parameter and extraction-time evidence not recorded above, quota suitability and licensing review remain pending. No conclusion is made that the license review is complete.
+DE-003 remains **In Progress** and SRC-001/SRC-002 remain **Conditional**. The later user-reported multi-location evidence is in Section 22. Broader full workload suitability, daily/monthly quota verification and licensing review remain pending. No conclusion is made that the license review is complete.
 
 ## 21. Multi-Location Live Phase Support (Offline Regression Evidence)
 
@@ -345,4 +345,31 @@ The pipeline validates and writes each partition independently. The whole-plan C
 | `test_multi_location_quarantine_rejects_global_gate_and_rolls_back_good_locations` | One malformed location is quarantined; global gate rejects and other newly accepted snapshots roll back. |
 | `test_multi_location_replay_and_resume_keep_exact_records_and_no_failed_activation`, `test_multi_location_failed_replay_quarantines_new_snapshot_and_preserves_only_prior_valid_active` | Replay/resume keep exactly 2,160 unique logical records; failed replay remains quarantined and does not replace the prior valid active snapshot. |
 
-These are offline tests using synthetic responses and temporary storage only. No live multi-location request has been executed in this implementation. They do not establish provider quotas or overall workload suitability. No spatial acceptance cutoff is set: DQ-011 remains pending decision/evidence. SRC-001 remains Conditional, DE-003 remains In Progress, and licensing review remains pending.
+These implementation tests use synthetic responses and temporary storage only and are distinct from the user-reported live result below. They do not establish provider quotas or overall workload suitability. DQ-011 now uses the approved threshold above. SRC-001 and SRC-002 remain Conditional, DE-003 remains In Progress, and daily/monthly quota and licensing reviews remain pending.
+
+## 22. Multi-Location Live Result (User Reported)
+
+The following evidence was supplied by the user as the result of a live `multi_location_test` for 2025-01-01 through 2025-01-30. The raw response files remain local and are not included or modified in this branch. This section records supplied evidence; no API request was made during this change.
+
+| Field | LOC-001 / Hanoi | LOC-002 / Da Nang | LOC-003 / Ho Chi Minh City |
+|---|---|---|---|
+| Requested → returned coordinates | (21.0285, 105.8542) → (21.0, 105.75) | (16.0544, 108.2022) → (16.0, 108.25) | (10.8231, 106.6297) → (10.75, 106.75) |
+| Haversine DQ-011 | 11.27 km / WARNING | 7.92 km / PASS | 15.45 km / WARNING |
+| Duration / raw size | 1.21 s / 39,749 bytes | 0.38 s / 40,045 bytes | 0.27 s / 40,124 bytes |
+| Batch ID | `1eeca5ad-2cc4-4dda-9d66-9d3989af061d` | `332f6246-02d8-4742-9b4b-e9bd7afe657e` | `2b08325d-8733-4630-ae4c-d2969efb5c39` |
+| Raw SHA-256 | `a86c6adbd5598d20490dcf3be89ee0e098ba549c064d89088e7e783b10644dc7` | `9397bc92afed0998e39d2c4314caadea650fb0bf281535d92b98d7a8d9fd5555` | `7f87afd6b55e93197b66f688d7bae5c01facd2d2f6754c7fb639db62718abb23` |
+
+| Overall field | User-reported value |
+|---|---|
+| Run / gate | `LIVE_MULTI_LOCATION_TEST` / `ACCEPTED` |
+| Partitions / logical records | 3/3 `COMPLETED` / 2,160/2,160 |
+| Missing / unexpected / duplicate / malformed / blocking incidents | 0 / 0 / 0 / 0 / 0 |
+| Per-partition timestamps | 720/720 each |
+| Nulls | 0 across all 8 variables |
+| Attempts / retries; HTTP | 1 / 0 each; HTTP 200 |
+| Reported `data_quality_status` | `PASS` for each; spatial DQ-011 statuses are separately listed above |
+| Requested / provider-confirmed model | `era5` / `null` (provider did not confirm the model) |
+| License / timezones | `CC-BY-4.0`; UTC requested, response `GMT` |
+| Extraction and request evidence | `extraction_started_at_utc`, `extraction_completed_at_utc`, and `request_parameters` populated |
+
+The user also reported `X-RateLimit-*` headers: cost 1.7142857 per 30-day single-city request, limit 600.0, window 60 seconds, and remaining values 598.2857 → 596.5714 → 594.8571 (about 5.14 units total). A simple estimate at the same per-partition cost for 36 monthly partitions is about 61.71 units and 1.37 MB raw JSON. This is an estimate from three reported requests, not a quota/workload verification; daily and monthly quota limits remain pending authoritative documentation. Licensing review also remains pending. DE-003 remains **In Progress**; SRC-001 and SRC-002 remain **Conditional**.
