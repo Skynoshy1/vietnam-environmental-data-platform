@@ -152,7 +152,7 @@ Establish the project foundation, verify data source feasibility, understand rea
 - [X] Test basic timeout and error handling with the existing offline regression suite; provider-side failure behavior remains unverified.
 - [X] Document API limitations; quota/workload and licensing limitations remain open.
 
-**Implementation Notes (Parts 1–3):** Core configuration, validation and controlled runner are implemented. The authorized LOC-001 smoke run for 2025-01-01 through 2025-01-07 returned 168/168 unique hourly timestamps and the Completion Gate reported ACCEPTED (batch `1860d815-c51c-4ace-9a3d-7064bacbe8a9`; evidence details in `docs/de-003-design.md`). The user subsequently reported a live `monthly_pilot` run using `python scripts/validate_open_meteo.py --execute-live --phase monthly_pilot`: partition `LOC-001-2025-01`, Hanoi, 2025-01-01 through 2025-01-31, 744/744 timestamps, Completion Gate ACCEPTED, no missing/unexpected/duplicate/malformed records or blocking incidents, state/checkpoint COMPLETED, quality PASS, batch `c0dccc7a-142d-4929-9be7-5e8018ad028d`, one attempt, raw SHA-256 matching the manifest, ACTIVE lifecycle and matching pointer. Request timezone was UTC. ERA5 was requested; `provider_confirmed_model` was empty and does not confirm ERA5. Requested coordinates (21.0285, 105.8542) and returned grid coordinates (21.0, 105.75) differ by approximately 11.27 km by Haversine; DQ-011 remains pending decision/evidence. The raw response is not committed. One monthly partition does not confirm broader quota/workload suitability. Request-parameter/extraction-time evidence, multi-location coverage, remaining technical acceptance and licensing review remain pending.
+**Implementation Notes (Parts 1–3):** Core configuration, validation and controlled runner are implemented. The authorized LOC-001 smoke run for 2025-01-01 through 2025-01-07 returned 168/168 unique hourly timestamps and the Completion Gate reported ACCEPTED (batch `1860d815-c51c-4ace-9a3d-7064bacbe8a9`; evidence details in `docs/de-003-design.md`). The user subsequently reported a live `monthly_pilot` run using `python scripts/validate_open_meteo.py --execute-live --phase monthly_pilot`: partition `LOC-001-2025-01`, Hanoi, 2025-01-01 through 2025-01-31, 744/744 timestamps, Completion Gate ACCEPTED, no missing/unexpected/duplicate/malformed records or blocking incidents, state/checkpoint COMPLETED, quality PASS, batch `c0dccc7a-142d-4929-9be7-5e8018ad028d`, one attempt, raw SHA-256 matching the manifest, ACTIVE lifecycle and matching pointer. Request timezone was UTC. ERA5 was requested; `provider_confirmed_model` was empty and does not confirm ERA5. Requested coordinates (21.0285, 105.8542) and returned grid coordinates (21.0, 105.75) differ by approximately 11.27 km by Haversine; DQ-011 remains pending decision/evidence. The multi-location phase is now supported and regression-tested offline for exactly three locations / 2,160 timestamps; no live multi-location run has been made. Raw responses are not committed. A single monthly partition does not confirm broader quota/workload suitability. Request-parameter/extraction-time evidence, live multi-location validation, remaining technical acceptance and licensing review remain pending.
 
 **Status:** In Progress
 
@@ -331,7 +331,7 @@ Detailed tasks will be defined during the planning stage of each sprint.
 
 | ID     | Description                                                   | Related Task | Status | Resolution                               |
 | ------ | ------------------------------------------------------------- | ------------ | ------ | ---------------------------------------- |
-| BL-001 | Open-Meteo API connectivity has not been technically verified | DE-003       | Open   | Execute API validation                   |
+| BL-001 | Multi-location live validation and broader Open-Meteo quota/workload suitability remain unverified | DE-003       | Open   | Independently review the guarded implementation; keep quota/workload assessment pending |
 | BL-002 | Geofabrik file integrity and usability have not been tested   | DE-004       | Open   | Download and inspect sample data         |
 | BL-003 | Final data collection scope has not been approved             | DE-006       | Open   | Review profiling and resource assessment |
 | BL-004 | Spatial and temporal integration feasibility remains untested | DE-007       | Open   | Perform integration proof of concept     |
@@ -366,11 +366,12 @@ A task is considered Done only when:
 | Version | Description                                              |
 | ------- | -------------------------------------------------------- |
 | 1.0     | Initial project backlog and Sprint 0 task specifications |
+| 1.1     | Record DE-003 smoke/monthly evidence and guarded multi-location offline implementation |
 
 ---
 
 **Current Sprint:** Sprint 0
 
-**Current Task:** DE-001 — Project Initialization
+**Current Task:** DE-003 - Open-Meteo API Validation
 
-**Next Task:** DE-002 — Data Source Registry
+**Next Task:** DE-004 - Geofabrik Data Validation

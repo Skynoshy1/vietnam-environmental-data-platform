@@ -185,6 +185,8 @@ _METADATA_SCHEMA: dict[str, tuple[type, Any]] = {
     "requested_model": (str, None), "requested_start_date": (str, re.compile(r"^\d{4}-\d{2}-\d{2}$")),
     "requested_end_date": (str, re.compile(r"^\d{4}-\d{2}-\d{2}$")),
     "extracted_at_utc": (str, re.compile(r"^\d{4}-\d{2}-\d{2}T")),
+    "extraction_started_at_utc": (str, re.compile(r"^\d{4}-\d{2}-\d{2}T")),
+    "extraction_completed_at_utc": (str, re.compile(r"^\d{4}-\d{2}-\d{2}T")),
     "execution_status": (str, None), "data_quality_status": (str, None),
     "quality_policy_version": (str, None), "quality_policy_sha256": (str, re.compile(r"^[0-9a-f]{64}$")),
     "configuration_sha256": (str, re.compile(r"^[0-9a-f]{64}$")), "license": (str, None),

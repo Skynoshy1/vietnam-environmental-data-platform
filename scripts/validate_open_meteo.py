@@ -59,29 +59,41 @@ def make_params(config: dict, plan) -> dict[str, str]:
 
 
 def validate_live_smoke_scope(config: dict, phase: str):
-    """Fail closed unless this is an explicitly supported, exactly approved one-location plan."""
-    if phase not in {"smoke_test", "monthly_pilot"}:
-        raise ConfigurationError("live execution is restricted to smoke_test or monthly_pilot")
+    """Fail closed unless the requested live phase matches its exact approved scope."""
+    if phase not in {"smoke_test", "monthly_pilot", "multi_location_test"}:
+        raise ConfigurationError("unsupported explicitly approved live phase")
     validate_approved_scope(config)
-    expected_phase_config = (
-        {"locations": ["LOC-001"], "start": "2025-01-01", "days": 7, "expected_records": 168}
-        if phase == "smoke_test" else
-        {"locations": ["LOC-001"], "start": "2025-01-01", "end": "2025-01-31", "expected_records": 744}
-    )
+    expected_phase_config = {
+        "smoke_test": {"locations": ["LOC-001"], "start": "2025-01-01", "days": 7, "expected_records": 168},
+        "monthly_pilot": {"locations": ["LOC-001"], "start": "2025-01-01", "end": "2025-01-31", "expected_records": 744},
+        "multi_location_test": {"locations": ["LOC-001", "LOC-002", "LOC-003"], "start": "2025-01-01", "days": 30, "expected_records": 2160},
+    }[phase]
     if config["phases"].get(phase) != expected_phase_config:
-        raise ConfigurationError(f"live {phase} scope differs from its approved single-location dates and timestamp count")
+        raise ConfigurationError(f"live {phase} scope differs from its approved locations, dates and timestamp count")
     location = next((item for item in config["locations"] if item.get("location_id") == "LOC-001"), None)
     if not location or location.get("city") != "Hanoi" or location.get("latitude") != 21.0285 or location.get("longitude") != 105.8542:
-        raise ConfigurationError("live plan must remain the approved Hanoi LOC-001 coordinates")
+        raise ConfigurationError("live plan must retain the approved LOC-001 coordinates")
     plans = plan_phase(config, phase)
-    if len(plans) != 1:
-        raise ConfigurationError("live smoke permits exactly one request partition")
-    plan = plans[0]
-    expected_end, expected_count = (date(2025, 1, 7), 168) if phase == "smoke_test" else (date(2025, 1, 31), 744)
-    if (plan.location_id, plan.start_date, plan.end_date, plan.expected_timestamps) != (
-        "LOC-001", date(2025, 1, 1), expected_end, expected_count,
-    ):
-        raise ConfigurationError(f"generated live {phase} partition differs from its approved timestamp plan")
+    if phase == "multi_location_test":
+        expected_ids = ["LOC-001", "LOC-002", "LOC-003"]
+        if len(plans) != 3 or [plan.location_id for plan in plans] != expected_ids:
+            raise ConfigurationError("live multi-location phase requires exactly LOC-001, LOC-002 and LOC-003 in approved order")
+        expected_start, expected_end, expected_count = date(2025, 1, 1), date(2025, 1, 30), 720
+        for plan in plans:
+            location_cfg = next(item for item in config["locations"] if item["location_id"] == plan.location_id)
+            if (plan.start_date, plan.end_date, plan.expected_timestamps) != (expected_start, expected_end, expected_count):
+                raise ConfigurationError(f"generated live partition for {plan.location_id} differs from approved 720-timestamp plan")
+            if (plan.latitude, plan.longitude) != (float(location_cfg["latitude"]), float(location_cfg["longitude"])):
+                raise ConfigurationError(f"generated live coordinates for {plan.location_id} differ from approved configuration")
+        if sum(plan.expected_timestamps for plan in plans) != 2160:
+            raise ConfigurationError("live multi-location plan must total exactly 2,160 timestamps")
+    else:
+        if len(plans) != 1:
+            raise ConfigurationError("live smoke/monthly pilot permits exactly one request partition")
+        plan = plans[0]
+        expected_end, expected_count = (date(2025, 1, 7), 168) if phase == "smoke_test" else (date(2025, 1, 31), 744)
+        if (plan.location_id, plan.start_date, plan.end_date, plan.expected_timestamps) != ("LOC-001", date(2025, 1, 1), expected_end, expected_count):
+            raise ConfigurationError(f"generated live {phase} partition differs from its approved timestamp plan")
     return plans
 
 
@@ -179,7 +191,7 @@ def run_live_smoke(*, config: dict, phase: str, client, storage: LocalRawStorage
 
 def _live_summary(result: dict) -> dict:
     return {
-        "mode": "LIVE_SMOKE",
+        "mode": f"LIVE_{result['phase'].upper()}",
         "network_accessed": True,
         "phase": result["phase"],
         "execution_status": "ACCEPTED" if result["completion_gate"].get("ready") else "REJECTED",
@@ -202,12 +214,12 @@ def main(argv: list[str] | None = None, *, client_factory=None, storage_factory=
     parser.add_argument("--error-catalog", default=str(ROOT / "configs/error-catalog.yaml"))
     parser.add_argument("--phase", choices=["smoke_test", "monthly_pilot", "multi_location_test", "historical_backfill"], default="historical_backfill")
     parser.add_argument("--dry-run", action="store_true", help="Validate config and print plans; default mode never accesses the network")
-    parser.add_argument("--execute-live", action="store_true", help="Explicitly execute an approved LOC-001 smoke or monthly pilot partition")
+    parser.add_argument("--execute-live", action="store_true", help="Explicitly execute an approved smoke_test, monthly_pilot or multi_location_test phase")
     args = parser.parse_args(argv)
     if args.execute_live and args.dry_run:
         parser.error("--dry-run and --execute-live cannot be used together")
-    if args.execute_live and args.phase not in {"smoke_test", "monthly_pilot"}:
-        parser.error("live execution is restricted to an explicitly selected --phase smoke_test or monthly_pilot")
+    if args.execute_live and args.phase not in {"smoke_test", "monthly_pilot", "multi_location_test"}:
+        parser.error("live execution requires an explicitly selected approved smoke_test, monthly_pilot or multi_location_test phase")
     network_attempted = False
     try:
         config = load_project_config(args.config)
@@ -250,7 +262,7 @@ def main(argv: list[str] | None = None, *, client_factory=None, storage_factory=
         return 0
     except (ConfigurationError, ValueError, OSError) as exc:
         status = "FAILED" if network_attempted else "REJECTED_CONFIGURATION"
-        print(json.dumps({"mode": "LIVE_SMOKE" if args.execute_live else "DRY_RUN", "network_accessed": network_attempted, "execution_status": status, "error_type": type(exc).__name__}), file=sys.stderr)
+        print(json.dumps({"mode": f"LIVE_{args.phase.upper()}" if args.execute_live else "DRY_RUN", "network_accessed": network_attempted, "execution_status": status, "error_type": type(exc).__name__}), file=sys.stderr)
         return 2
 
 

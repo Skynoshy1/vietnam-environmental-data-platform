@@ -7,7 +7,7 @@ import os
 import shutil
 import tempfile
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -80,6 +80,13 @@ class LocalRawStorage:
         timestamps = hourly.get("time", []) if isinstance(hourly, dict) else []
         if not isinstance(timestamps, list):
             timestamps = []
+        attempts = captured.attempts if isinstance(captured.attempts, list) else []
+        extraction_started_at = next((item.get("started_at") for item in attempts if isinstance(item, dict) and isinstance(item.get("started_at"), str)), None)
+        if extraction_started_at is None:
+            try:
+                extraction_started_at = (datetime.fromisoformat(captured.extracted_at) - timedelta(seconds=float(captured.elapsed_seconds))).isoformat()
+            except (TypeError, ValueError, OverflowError):
+                extraction_started_at = None
         metrics = quality.get("metrics", {})
         return {
             "manifest_schema_version": "1.0",
@@ -100,12 +107,14 @@ class LocalRawStorage:
             "timezone": payload.get("timezone") if isinstance(payload, dict) else None,
             "response_units": payload.get("hourly_units") if isinstance(payload, dict) else None,
             "extracted_at_utc": captured.extracted_at,
+            "extraction_started_at_utc": extraction_started_at,
+            "extraction_completed_at_utc": captured.extracted_at,
             "request_duration_seconds": captured.elapsed_seconds,
             "http_status": captured.status_code,
             "response_received": True,
             "attempt_count": len(captured.attempts),
             "retry_count": max(0, len(captured.attempts) - 1),
-            "attempts": captured.attempts,
+            "attempts": attempts,
             "expected_timestamp_count": plan.expected_timestamps,
             "actual_timestamp_count": len(timestamps),
             "unique_timestamp_count": metrics.get("unique_timestamp_count"),
