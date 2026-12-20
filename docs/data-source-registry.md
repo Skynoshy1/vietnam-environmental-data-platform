@@ -177,7 +177,9 @@ Current Vietnam page size observations, checked **2026-12-17** at [Geofabrik Vie
 | `vietnam-latest-free.gpkg.zip` | 718 MB | 2026-12-17 | Verified on official page; not downloaded |
 | `vietnam-shortbread-1.0.mbtiles` (vector tile package) | 671 MB | 2026-12-17 | Verified on official page; experimental product; not downloaded |
 
-PBF is the preferred raw archival candidate because it retains broader OSM object structures than selected GIS exports; GeoPackage may be easier for initial layer inspection. Choose after DE-004 sample inspection and resource assessment. Public extracts omit `user`, `uid`, and `changeset` contributor metadata; they do not preserve full contributor history. **Status: Verified.**
+Subsequent user-run validation on **2026-12-20** measured a timestamped PBF snapshot at 335,960,322 bytes (approximately 320.4 MB as reported); this is a local file measurement and is separate from the older rounded latest-file page observation above. Checksum and readability evidence is recorded in [DE-004 validation](de-004-validation.md). The file remains local and Git-ignored.
+
+PBF is the preferred raw archival candidate because it retains broader OSM object structures than selected GIS exports; GeoPackage may be easier for initial layer inspection. The local DE-004 sample was readable; choose final storage/analysis format after DE-005 profiling and resource assessment. Public extracts omit `user`, `uid`, and `changeset` contributor metadata; they do not preserve full contributor history. **Status: Verified** for format properties and basic sample readability.
 
 ### Access Requirements
 
@@ -197,7 +199,7 @@ Geofabrik states its source planet replication/extract process runs once a day (
 
 ### Data Integrity and Checksums
 
-Vietnam page lists MD5 sidecars for PBF snapshots ([Vietnam page](https://download.geofabrik.de/asia/vietnam.html)); actual comparison remains pending. MD5 can detect accidental transfer corruption but is not a modern cryptographic authenticity guarantee. For every snapshot, record source URL, filename, fetch time, byte size, HTTP metadata, published timestamp and checksum; compare the sidecar and also compute a local SHA-256 for stronger internal identity tracking. Validate archive/PBF readability after retrieval. Checksums and downloads have **not** been executed: **Pending Technical Validation**.
+The Vietnam page lists MD5 sidecars for PBF snapshots ([Vietnam page](https://download.geofabrik.de/asia/vietnam.html)). In user-run DE-004 validation dated 2026-12-20, the local snapshot `vietnam-261219.osm.pbf` measured 335,960,322 bytes; local MD5 exactly matched the reported `vietnam-latest.osm.pbf.md5` value, and local SHA-256 was recorded. Read-only DuckDB `spatial` / `ST_ReadOSM()` inspection succeeded. MD5 detects accidental transfer corruption but is not a modern cryptographic authenticity guarantee. For later snapshots, continue recording source URL, filename, fetch time, byte size, provider timestamp, published checksum and local SHA-256. Full layer/schema profiling remains for DE-005. Detailed evidence: [DE-004 validation report](de-004-validation.md).
 
 ### Licensing and Usage Restrictions
 
@@ -222,18 +224,18 @@ The ODbL summary is explanatory, not the license text. Obtain legal review befor
 - Files are large relative to initial MVP scope; interrupted transfers, archive corruption, checksum mismatch and limited disk/RAM are operational risks.
 - Schema/tag conventions and provider processing can change; availability and historical file retention are not guaranteed by the reviewed documentation.
 
-Risk identification: **Partially Verified** (documentation confirms format, boundary and metadata caveats; actual local completeness and quality require DE-004/DE-005).
+Risk identification: **Partially Verified** (DE-004 verifies one local snapshot's sidecar match and basic readability; documentation confirms format, boundary and metadata caveats; completeness, tag/schema quality, geometry validity and coverage suitability require DE-005/DE-007).
 
 ### Recommended Ingestion Strategy
 
-1. Select the Vietnam PBF as the immutable raw snapshot candidate if preserving OSM structures is required; use the selected GeoPackage as a convenience/inspection alternative only after layer and schema needs are confirmed. Do not download until DE-004.
+1. The Vietnam PBF is validated as a readable local snapshot candidate when preserving OSM structures is required; use GeoPackage as a convenience/inspection alternative only after layer and schema needs are confirmed in DE-005.
 2. Record exact timestamped snapshot URL, `Last-Modified`/provider timestamp, file size, source extent, fetch time, published MD5, locally calculated SHA-256, and validation outcome in a manifest.
 3. Download to a temporary path, verify published MD5, compute SHA-256, validate PBF readability, then atomically promote to the raw snapshot area. Keep prior known-good snapshots for rollback within storage limits.
 4. For incremental updates, apply `.osc.gz` files sequentially to a known base and record sequence, timestamps, checksums, tool/version and completion state. Never advance the checkpoint until validation succeeds.
 5. If an update fails, discard the partial derived state and rebuild from the last verified snapshot (or obtain a fresh timestamped full snapshot), replaying only a documented contiguous diff chain. Preserve raw snapshots and diffs for audit/recovery.
 6. Profile tags, geometry, coordinate reference system, feature counts, and boundary leakage before selecting layers for PostGIS. Define project AOI separately from the extract polygon.
 
-Status: **Pending Technical Validation**. No file was downloaded, checksum computed, or PBF opened for this task.
+Status: **Done for basic local non-commercial MVP validation**. User-run DE-004 evidence confirms one file download, exact published MD5 match, local SHA-256 and successful read-only PBF inspection. Raw file remains local and Git-ignored; detailed profiling and public redistribution approval remain pending.
 
 ### Verification Status
 
@@ -242,7 +244,8 @@ Status: **Pending Technical Validation**. No file was downloaded, checksum compu
 | Public formats, displayed sizes (2026-12-17), and MD5 sidecar listings | Verified as official page observations | [Vietnam page](https://download.geofabrik.de/asia/vietnam.html); files not downloaded; validate in DE-004 |
 | Extract boundaries, format limitations, incremental `.osc.gz` support | Verified | [Geofabrik technical details](https://download.geofabrik.de/technical.html); inspect actual extent/update chain in DE-004 |
 | Daily provider process | Verified | [Geofabrik technical details](https://download.geofabrik.de/technical.html); measure observed publication latency in DE-004 |
-| Download/access and file integrity in this environment | Pending Technical Validation | DE-004: download selected sample, compare MD5, calculate SHA-256, inspect file |
+| User-run download/access and file integrity for one snapshot | Verified for local sample | [DE-004 report](de-004-validation.md): exact MD5 sidecar match, SHA-256 recorded, read-only `ST_ReadOSM()` succeeded; PBF remains local and ignored |
+| Full layer/tag schema, geometry validity and project coverage suitability | Pending Assessment | DE-005/DE-007: profile layers and determine suitable analytical/join scope |
 | ODbL obligations for combined public derivative | Pending License Review | Review full ODbL text against chosen database structure and distribution plan |
 
 ### Future Source Registry (Deferred Scope)
@@ -271,7 +274,7 @@ These sources appear in existing project scope but are not assessed by DE-002. R
 | Source | Decision | Rationale | Conditions to advance |
 |---|---|---|---|
 | SRC-001 Open-Meteo | **Conditional** | Local non-commercial MVP smoke, monthly and three-location samples passed; official free limits and service/data license distinctions are documented. `provider_confirmed_model` remained null. No claim of one-year workload validation or public redistribution approval. | Revisit if service terms, plan rules or model/schema change; assess one-year workload when proposed; perform separate attribution and license review before public release. |
-| SRC-002 Geofabrik / OSM | **Conditional** | Public Vietnam extracts, frequent updates, documented diffs and checksums support a practical pipeline; OSM quality varies, extract bounds are not authoritative, files are sizable, and ODbL derivative obligations need review. No file/checksum tested. | DE-004 confirms download/readability/checksum, and DE-005 profiles target layers and coverage; licensing review confirms derivative publication approach. |
+| SRC-002 Geofabrik / OSM | **Conditional** | One local Vietnam PBF snapshot passed user-run MD5 and basic readability checks; OSM quality varies, extract bounds are not authoritative, files are sizable, detailed profiling remains, and ODbL derivative obligations need review. | DE-005 profiles target layers/coverage; DE-007 decides spatial integration; separate release-time licensing review is required before public redistribution. |
 
 Neither source is approved for production/public redistribution by this registry. Approval remains conditional in line with the Sprint 0 baseline gate.
 
@@ -312,6 +315,7 @@ Checked 2026-12-17. Live pages may change; store access date alongside future te
 
 - [README](../README.md)
 - [Project Backlog](backlog.md)
+- [DE-004 validation report](de-004-validation.md)
 - [Project Baseline v1.0](project-baseline-v1.0.pdf)
 
 ## 11. Change Log
@@ -321,3 +325,4 @@ Checked 2026-12-17. Live pages may change; store access date alongside future te
 | 1.0 | 2026-12-17 | Initial evidence-based registry for Open-Meteo and Geofabrik/OSM; separates documentation review from technical validation and license review. |
 | 1.1 | 2026-12-17 | Addressed revisions REV-001 through REV-005: clarified access versus data licensing, recorded Geofabrik page sizes, added deferred-source rows, evidence links, and role-based governance metadata. |
 | 1.2 | 2026-12-20 | Recorded DE-003 local non-commercial MVP evidence, current Free/Open-Access limits and workload estimate; retained conditional source decisions and release-time combined-license review. |
+| 1.3 | 2026-12-20 | Recorded user-run Vietnam PBF size, checksum and read-only readability evidence; retained SRC-002 Conditional and deferred detailed profiling/licensing decisions. |

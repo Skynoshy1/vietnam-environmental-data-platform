@@ -70,7 +70,7 @@ Establish the project foundation, verify data source feasibility, understand rea
 | DE-001  | Project Initialization                    | P0       | Done        |
 | DE-002  | Data Source Registry                      | P0       | Done        |
 | DE-003  | Open-Meteo API Validation                 | P0       | Done        |
-| DE-004  | Geofabrik Data Validation                 | P0       | To Do       |
+| DE-004  | Geofabrik Data Validation                 | P0       | Done        |
 | DE-005  | Data Profiling                            | P1       | To Do       |
 | DE-006  | Data Collection Scope & Frequency         | P1       | To Do       |
 | DE-007  | Spatial & Temporal Integration Validation | P1       | To Do       |
@@ -168,16 +168,16 @@ Establish the project foundation, verify data source feasibility, understand rea
 
 **Acceptance Criteria:**
 
-- [ ] Identify a suitable Vietnam dataset.
-- [ ] Download the selected dataset from the official source.
-- [ ] Record file metadata and source URL.
-- [ ] Verify file integrity using a published checksum where available.
-- [ ] Confirm that the dataset can be opened and inspected.
-- [ ] Identify geometry types and coordinate reference systems.
-- [ ] Inspect available geographical attributes.
-- [ ] Document data coverage and limitations.
+- [X] Identify a suitable Vietnam dataset (regional Vietnam OSM PBF snapshot).
+- [X] Download the selected dataset from the official source (user-run; raw file remains local and Git-ignored).
+- [X] Record file metadata and source URL in `docs/de-004-validation.md`.
+- [X] Verify file integrity using the published MD5 sidecar; independently record local SHA-256.
+- [X] Confirm that the dataset can be opened and inspected through read-only DuckDB `spatial` / `ST_ReadOSM()`.
+- [X] Record OSM element categories and node-coordinate extent; detailed per-layer geometry/CRS profiling is carried to DE-005/DE-007.
+- [X] Inspect sample geographical attributes and UTF-8 name decoding (`place=city`).
+- [X] Document data coverage and limitations, including the distinction between the OSM city-center node and configured Open-Meteo point.
 
-**Status:** To Do
+**Status:** Done (local non-commercial MVP snapshot access, checksum, and readability validation; raw sample remains local; no public redistribution approval implied)
 
 ### DE-005 — Data Profiling
 
@@ -332,7 +332,7 @@ Detailed tasks will be defined during the planning stage of each sprint.
 | ID     | Description                                                   | Related Task | Status | Resolution                               |
 | ------ | ------------------------------------------------------------- | ------------ | ------ | ---------------------------------------- |
 | BL-001 | DE-003 local non-commercial MVP validation and documented quota estimate | DE-003       | Resolved | Three-location live run accepted and official Free/Open-Access limits compared with the planned workload; public redistribution and combined CC BY 4.0/ODbL review remain tracked under SRC-001/SRC-002 |
-| BL-002 | Geofabrik file integrity and usability have not been tested   | DE-004       | Open   | Download and inspect sample data         |
+| BL-002 | Geofabrik Vietnam PBF access, checksum and basic readability | DE-004       | Resolved | User-run MD5 matched the official sidecar; local SHA-256 and read-only DuckDB `ST_ReadOSM()` validation are recorded in `docs/de-004-validation.md`; detailed layer profiling continues in DE-005/DE-007 |
 | BL-003 | Final data collection scope has not been approved             | DE-006       | Open   | Review profiling and resource assessment |
 | BL-004 | Spatial and temporal integration feasibility remains untested | DE-007       | Open   | Perform integration proof of concept     |
 
@@ -368,11 +368,12 @@ A task is considered Done only when:
 | 1.0     | Initial project backlog and Sprint 0 task specifications |
 | 1.1     | Record DE-003 smoke/monthly evidence and guarded multi-location offline implementation |
 | 1.2     | Close DE-003 for local non-commercial MVP; record official limits and remaining redistribution conditions |
+| 1.3     | Close DE-004 local PBF checksum/readability validation; retain SRC-002 as Conditional |
 
 ---
 
 **Current Sprint:** Sprint 0
 
-**Current Task:** DE-004 - Geofabrik Data Validation
+**Current Task:** DE-005 - Data Profiling
 
-**Next Task:** DE-005 - Data Profiling
+**Next Task:** DE-006 - Collection Scope and Frequency
