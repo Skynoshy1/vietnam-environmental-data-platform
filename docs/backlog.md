@@ -42,7 +42,7 @@
 
 | Sprint   | Objective                                  | Status           |
 | -------- | ------------------------------------------ | ---------------- |
-| Sprint 0 | Project Planning & Data Discovery          | In Progress      |
+| Sprint 0 | Project Planning & Data Discovery          | Done (local MVP) |
 | Sprint 1 | Data Ingestion                             | Planned          |
 | Sprint 2 | ETL Pipeline                               | Planned          |
 | Sprint 3 | ELT Pipeline                               | Planned          |
@@ -71,12 +71,12 @@ Establish the project foundation, verify data source feasibility, understand rea
 | DE-002  | Data Source Registry                      | P0       | Done        |
 | DE-003  | Open-Meteo API Validation                 | P0       | Done        |
 | DE-004  | Geofabrik Data Validation                 | P0       | Done        |
-| DE-005  | Data Profiling                            | P1       | To Do       |
-| DE-006  | Data Collection Scope & Frequency         | P1       | To Do       |
-| DE-007  | Spatial & Temporal Integration Validation | P1       | To Do       |
-| DE-008  | Resource & Cost Assessment                | P1       | To Do       |
-| DE-009  | Data Contracts & Architecture             | P0       | To Do       |
-| DE-010  | Sprint 0 Technical Review                 | P0       | To Do       |
+| DE-005  | Data Profiling                            | P1       | Done        |
+| DE-006  | Data Collection Scope & Frequency         | P1       | Done        |
+| DE-007  | Spatial & Temporal Integration Validation | P1       | Done        |
+| DE-008  | Resource & Cost Assessment                | P1       | Done        |
+| DE-009  | Data Contracts & Architecture             | P0       | Done        |
+| DE-010  | Sprint 0 Technical Review                 | P0       | Done        |
 
 ---
 
@@ -369,11 +369,11 @@ A task is considered Done only when:
 | 1.1     | Record DE-003 smoke/monthly evidence and guarded multi-location offline implementation |
 | 1.2     | Close DE-003 for local non-commercial MVP; record official limits and remaining redistribution conditions |
 | 1.3     | Close DE-004 local PBF checksum/readability validation; retain SRC-002 as Conditional |
+| 1.4     | Close DE-005 and DE-007 for local MVP scope (`docs/de-005-profiling.md`, `docs/de-007-integration-proof.md`); retain SRC-001/SRC-002 as Conditional |
+| 1.5     | Close Sprint 0 (DE-006, DE-008, DE-009, DE-010) for local non-commercial MVP scope (`docs/sprint-0-closeout.md`); retain SRC-001/SRC-002 as Conditional |
 
 ---
 
-**Current Sprint:** Sprint 0
+**Current Sprint:** Sprint 0 (Done — local non-commercial MVP scope)
 
-**Current Task:** DE-005 - Data Profiling
-
-**Next Task:** DE-006 - Collection Scope and Frequency
+**Next Phase:** Sprint 1 — Pipeline & Analytics Layer
