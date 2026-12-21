@@ -385,6 +385,9 @@ A task is considered Done only when:
 | `DE-014` | Sprint 1 architecture ADR & README refresh (`docs/sprint-1-architecture.md`, `README.md`) | Done |
 | `DE-015` | Read-only Streamlit monitoring dashboard (`dashboard/data_loader.py`, `dashboard/app.py`, `tests/test_dashboard_loader.py`) | Done |
 | `DE-016` | Single-command local pipeline orchestrator & JSONL run log (`scripts/run_pipeline.py`, `tests/test_run_pipeline.py`) | Done |
+| `DE-017` | Read-only FastAPI serving API (`api/main.py`, `requirements-api.txt`, `tests/test_api.py`) | Done |
+| `DE-018` | Operations runbook (`docs/runbook.md`) | Done |
+| `DE-019` | Product positioning & API launch docs (`README.md`, `docs/backlog.md`) | Done |
 
 ---
 
