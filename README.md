@@ -208,23 +208,30 @@ All implementation activities should align with the approved project baseline.
 
 ## 14. Current Project Status & Verified Results (Portfolio Overview)
 
-**Phase:** Sprint 0 — **Done** (local non-commercial MVP scope, `$0` cloud spend)
-**Next Phase:** Sprint 1 — Pipeline & Analytics Layer (DuckDB Silver/Gold Parquet transformations)
+**Sprint 0 (Planning & Discovery):** **Done** (local non-commercial MVP scope, `$0` cloud spend)
+**Sprint 1 (Pipeline & Analytics Layer):** **Done** (local Bronze → Silver Parquet → Gold `dbt-duckdb` + CI templates)
+
+```mermaid
+flowchart LR
+    A["Bronze: data/raw/<br/>Open-Meteo JSON + OSM PBF"] --> B["scripts/build_silver_parquet.py<br/>--dry-run default / --execute"]
+    B --> C["Silver: data/silver/<br/>Parquet (year=2025) + watermark"]
+    C --> D["dbt-duckdb<br/>staging views + delete+insert marts"]
+    D --> E["Gold: data/gold/<br/>env_platform.duckdb"]
+```
 
 ### Tech Stack (MVP Verified)
-- **Language & Testing:** Python, `pytest` (`124 passed`)
-- **Data Engine:** DuckDB + `spatial` (`ST_ReadOSM()`)
-- **Governance:** Immutable raw JSON/PBF snapshots, SHA-256 manifests, `ACTIVE` pointers, `DQ-011` spatial drift gates
+- **Language & Testing:** Python `3.13.0`, `pytest` (offline suite)
+- **Data Engine:** DuckDB `1.5.5` + `spatial` (`ST_ReadOSM()`)
+- **Transformations:** `dbt-core` `1.12.4` + `dbt-duckdb` `1.11.0`
+- **Orchestration / CI:** GitHub Actions (`ci.yml` offline checks + `scheduled-incremental.yml` dry-run template)
 
-### Verified Metrics (`DE-003` – `DE-007`)
-- **Weather (`SRC-001` Open-Meteo):** 3 Vietnam cities (`LOC-001` Hanoi, `LOC-002` Da Nang, `LOC-003` HCMC), `2025-01-01` to `2025-01-30` — **2,160 / 2,160** hourly records, **0 gaps, 0 duplicates, 0 nulls, 0 range anomalies** across 8 variables (`provider_confirmed_model: null`, `era5` requested).
-- **Geospatial (`SRC-002` Geofabrik Vietnam OSM PBF):** `335,960,322` bytes (~`320.4 MB`), **51,935,894** elements (`47.1M` nodes, `4.8M` ways, `28.2K` relations) profiled and spatially joined in **7.39s** locally (`1 / 1,430` city/town nodes missing a name).
-- **Spatial Join & `DQ-011` Gate:** All three coordinate sets preserved distinctly (no snapping):
-  - `LOC-001` Hanoi: Req ↔ Grid `11.27 km` (`WARN`), Req ↔ OSM `0.02 km`
-  - `LOC-002` Da Nang: Req ↔ Grid `7.92 km` (`PASS`), Req ↔ OSM `2.81 km`
-  - `LOC-003` HCMC: Req ↔ Grid `15.45 km` (`WARN`), Req ↔ OSM `10.97 km`, Grid ↔ OSM `4.50 km`
+### Live vs Local vs Template Distinction
+- **Sprint 0 live-verified snapshots:** 3 Vietnam cities (`LOC-001` Hanoi, `LOC-002` Da Nang, `LOC-003` HCMC), `2025-01-01` to `2025-01-30` — **2,160 / 2,160** hourly records, **0 gaps, 0 duplicates, 0 nulls, 0 range anomalies** (`provider_confirmed_model: null`, `era5` requested); Geofabrik PBF `335,960,322` bytes (**51,935,894** elements) profiled in **7.39s**.
+- **Sprint 1 local executions:** Silver Parquet written under `data/silver/` (gitignored) with `48h` lookback watermark helper; `dbt-duckdb` builds `mart_city_weather_daily` (`delete+insert`) and `mart_city_environment_summary` under `data/gold/env_platform.duckdb`.
+- **Dry-run & CI templates:** `.github/workflows/ci.yml` runs offline syntax/tests/diff checks; `.github/workflows/scheduled-incremental.yml` runs strictly offline dry-run verification (no live API calls or secrets).
 
 ### Key Documents
+- [Sprint 1 Architecture & ADR](docs/sprint-1-architecture.md)
 - [Sprint 0 Closeout (`DE-006`/`008`/`009`/`010`)](docs/sprint-0-closeout.md)
 - [DE-005 Data Profiling](docs/de-005-profiling.md)
 - [DE-007 Spatial & Temporal Join Proof](docs/de-007-integration-proof.md)

@@ -1,0 +1,30 @@
+name: Scheduled Incremental (Dry-Run)
+
+on:
+  schedule:
+    # Weekly dry-run template (Mondays 02:00 UTC).
+    # Note: GitHub Actions auto-disables scheduled workflows after 60 days of inactivity
+    # on public repos, and schedule triggers do not run on free private repos.
+    - cron: "0 2 * * 1"
+  workflow_dispatch:
+
+jobs:
+  dry-run-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip && pip install -r requirements.txt
+
+      - name: Verify Silver pipeline script syntax (dry-run template)
+        run: python -m py_compile scripts/build_silver_parquet.py src/processing/incremental.py
+
+      - name: Run offline incremental watermark tests
+        run: python -m pytest tests/test_sprint1_incremental.py -q

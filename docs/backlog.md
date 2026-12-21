@@ -43,7 +43,7 @@
 | Sprint   | Objective                                  | Status           |
 | -------- | ------------------------------------------ | ---------------- |
 | Sprint 0 | Project Planning & Data Discovery          | Done (local MVP) |
-| Sprint 1 | Data Ingestion                             | Planned          |
+| Sprint 1 | Pipeline & Analytics Layer (Parquet/dbt)   | Done (local MVP) |
 | Sprint 2 | ETL Pipeline                               | Planned          |
 | Sprint 3 | ELT Pipeline                               | Planned          |
 | Sprint 4 | Data Integration & Warehouse               | Planned          |
@@ -371,9 +371,21 @@ A task is considered Done only when:
 | 1.3     | Close DE-004 local PBF checksum/readability validation; retain SRC-002 as Conditional |
 | 1.4     | Close DE-005 and DE-007 for local MVP scope (`docs/de-005-profiling.md`, `docs/de-007-integration-proof.md`); retain SRC-001/SRC-002 as Conditional |
 | 1.5     | Close Sprint 0 (DE-006, DE-008, DE-009, DE-010) for local non-commercial MVP scope (`docs/sprint-0-closeout.md`); retain SRC-001/SRC-002 as Conditional |
+| 1.6     | Sprint 1 local MVP (`DE-011` Silver Parquet + watermark/upsert, `DE-012` dbt-duckdb staging/incremental marts, `DE-013` GitHub Actions CI + dry-run cron, `DE-014` ADR/README refresh); retain SRC-001/SRC-002 as Conditional |
 
 ---
 
-**Current Sprint:** Sprint 0 (Done — local non-commercial MVP scope)
+### Sprint 1 Tasks (Local Non-Commercial MVP)
 
-**Next Phase:** Sprint 1 — Pipeline & Analytics Layer
+| Task ID | Task Name | Status |
+|---|---|---|
+| `DE-011` | Silver Parquet + watermark/48h lookback upsert helper (`scripts/build_silver_parquet.py`, `src/processing/incremental.py`) | Done |
+| `DE-012` | `dbt-duckdb` staging & incremental marts (`dbt_project/`, `delete+insert`, `schema.yml` tests) | Done |
+| `DE-013` | GitHub Actions CI & scheduled `--dry-run` workflow template (`.github/workflows/`) | Done |
+| `DE-014` | Sprint 1 architecture ADR & README refresh (`docs/sprint-1-architecture.md`, `README.md`) | Done |
+
+---
+
+**Current Sprint:** Sprint 1 (Done — local non-commercial MVP scope)
+
+**Next Phase:** Sprint 2 — Extended Backfill / Analytics & Portfolio Polish
