@@ -13,7 +13,11 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from dashboard.data_loader import load_dashboard_data
+from dashboard.data_loader import (
+    load_dashboard_data,
+    load_pipeline_runs,
+    load_storage_metrics,
+)
 
 METRIC_LABELS = {
     "temp_avg_c": "Avg Temperature (°C)",
@@ -364,9 +368,9 @@ def main() -> None:
             unsafe_allow_html=True,
         )
 
-    # 3 crisp horizontal tabs
-    tab_overview, tab_osm, tab_dq = st.tabs(
-        ["Overview", "Urban Context (OSM)", "Data Quality & Lineage"]
+    # 4 crisp horizontal tabs
+    tab_overview, tab_osm, tab_dq, tab_ops = st.tabs(
+        ["Overview", "Urban Context (OSM)", "Data Quality & Lineage", "Pipeline Ops"]
     )
 
     with tab_overview:
@@ -542,6 +546,196 @@ def main() -> None:
                 )
             display_df = pd.DataFrame(table_rows)
             st.dataframe(display_df, use_container_width=True, hide_index=True)
+
+    with tab_ops:
+        st.markdown(
+            '<div class="card-title">Batch Pipeline Monitoring</div>'
+            '<div class="card-sub">Daily scheduled batch run via Windows Task Scheduler &middot; <code>scripts/run_pipeline.py</code></div>',
+            unsafe_allow_html=True,
+        )
+        runs_df = load_pipeline_runs()
+        storage = load_storage_metrics()
+
+        if runs_df.empty:
+            last_status = "No runs yet"
+            last_duration = "—"
+            total_runs_val = "0"
+            success_sub = "Run scripts/run_pipeline.py --execute"
+            status_bg, status_fg = "#F1F5F9", "#475569"
+        else:
+            sorted_runs = runs_df.sort_values("started_at_utc", ascending=True).reset_index(drop=True)
+            latest = sorted_runs.iloc[-1]
+            last_status = str(latest.get("status", "UNKNOWN"))
+            last_duration = f"{float(latest.get('duration_seconds', 0.0)):.2f} s"
+            total_count = len(sorted_runs)
+            ok_count = int((sorted_runs["status"] == "SUCCESS").sum())
+            rate_pct = round(ok_count / total_count * 100.0, 1) if total_count else 0.0
+            total_runs_val = str(total_count)
+            success_sub = f"{rate_pct}% success rate ({ok_count}/{total_count})"
+            if last_status == "SUCCESS":
+                status_bg, status_fg = "#ECFDF5", "#059669"
+            else:
+                status_bg, status_fg = "#FFF1F2", "#E11D48"
+
+        o1, o2, o3, o4 = st.columns(4)
+        with o1:
+            st.markdown(
+                _kpi_card(
+                    "Last Run Status",
+                    last_status,
+                    "Latest batch execution",
+                    status_bg,
+                    status_fg,
+                    '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>',
+                ),
+                unsafe_allow_html=True,
+            )
+        with o2:
+            st.markdown(
+                _kpi_card(
+                    "Last Run Duration",
+                    last_duration,
+                    "Silver Parquet + dbt build",
+                    "#E0F2FE",
+                    "#0284C7",
+                    '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+                ),
+                unsafe_allow_html=True,
+            )
+        with o3:
+            st.markdown(
+                _kpi_card(
+                    "Total Logged Runs",
+                    total_runs_val,
+                    success_sub,
+                    "#EEF2FF",
+                    "#4F46E5",
+                    '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>',
+                ),
+                unsafe_allow_html=True,
+            )
+        with o4:
+            st.markdown(
+                _kpi_card(
+                    "Lookback Window",
+                    "48h",
+                    "from latest watermark",
+                    "#F1F5F9",
+                    "#475569",
+                    '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><polyline points="3 3 3 8 8 8"/>',
+                ),
+                unsafe_allow_html=True,
+            )
+
+        ops_left, ops_right = st.columns([1.4, 1.0])
+        with ops_left:
+            with st.container(border=True):
+                st.markdown(
+                    '<div class="card-title">Run Duration &amp; Status</div>'
+                    '<div class="card-sub">Execution time (seconds) per logged batch run</div>',
+                    unsafe_allow_html=True,
+                )
+                if runs_df.empty:
+                    st.info("No batch runs logged yet in `data/audit/pipeline_runs.jsonl`.")
+                else:
+                    chart_runs = runs_df.sort_values("started_at_utc", ascending=True).copy()
+                    chart_runs["run_label"] = chart_runs["started_at_utc"].astype(str).str.slice(0, 16).str.replace("T", " ")
+                    dur_chart = (
+                        alt.Chart(chart_runs)
+                        .mark_bar(cornerRadiusTopLeft=5, cornerRadiusTopRight=5, size=28)
+                        .encode(
+                            x=alt.X("run_label:N", title=None, axis=alt.Axis(labelColor="#64748B", labelAngle=0)),
+                            y=alt.Y("duration_seconds:Q", title="Seconds", axis=alt.Axis(gridColor="#E2E8F0", labelColor="#64748B")),
+                            color=alt.Color(
+                                "status:N",
+                                scale=alt.Scale(domain=["SUCCESS", "FAILED"], range=["#10B981", "#E11D48"]),
+                                legend=alt.Legend(orient="top", title=None, labelColor="#334155"),
+                            ),
+                            tooltip=[
+                                alt.Tooltip("run_label:N", title="Started (UTC)"),
+                                alt.Tooltip("mode:N", title="Mode"),
+                                alt.Tooltip("duration_seconds:Q", title="Duration (s)", format=".2f"),
+                                alt.Tooltip("status:N", title="Status"),
+                            ],
+                        )
+                        .properties(height=230)
+                        .configure_view(stroke=None)
+                        .configure(background="#FFFFFF")
+                    )
+                    st.altair_chart(dur_chart, use_container_width=True)
+
+        with ops_right:
+            with st.container(border=True):
+                st.markdown(
+                    '<div class="card-title">Storage &amp; Efficiency</div>'
+                    '<div class="card-sub">On-disk Bronze weather JSON vs. Silver Parquet</div>',
+                    unsafe_allow_html=True,
+                )
+                bronze_b = storage["bronze_bytes"]
+                silver_b = storage["silver_bytes"]
+                if bronze_b is not None and silver_b is not None:
+                    size_df = pd.DataFrame(
+                        [
+                            {"Layer": "Bronze JSON", "Size (KB)": round(bronze_b / 1024.0, 1)},
+                            {"Layer": "Silver Parquet", "Size (KB)": round(silver_b / 1024.0, 1)},
+                        ]
+                    )
+                    size_chart = (
+                        alt.Chart(size_df)
+                        .mark_bar(cornerRadiusEnd=5, height=24)
+                        .encode(
+                            y=alt.Y("Layer:N", title=None, axis=alt.Axis(labelColor="#0F172A", labelFontWeight=600)),
+                            x=alt.X("Size (KB):Q", title="Size (KB)", axis=alt.Axis(gridColor="#E2E8F0", labelColor="#64748B")),
+                            color=alt.Color(
+                                "Layer:N",
+                                scale=alt.Scale(domain=["Bronze JSON", "Silver Parquet"], range=["#94A3B8", "#4F46E5"]),
+                                legend=None,
+                            ),
+                            tooltip=[
+                                alt.Tooltip("Layer:N", title="Layer"),
+                                alt.Tooltip("Size (KB):Q", title="Size (KB)", format=".1f"),
+                            ],
+                        )
+                        .properties(height=150)
+                        .configure_view(stroke=None)
+                        .configure(background="#FFFFFF")
+                    )
+                    st.altair_chart(size_chart, use_container_width=True)
+                    if storage["savings_pct"] is not None:
+                        st.caption(f"Estimated compression savings: **{storage['savings_pct']:.1f}%**")
+                elif silver_b is not None:
+                    st.info(
+                        f"Silver Parquet present (`{silver_b / 1024.0:.1f} KB`). "
+                        "Bronze JSON directory not found in this workspace."
+                    )
+                else:
+                    st.info("Local Bronze/Silver storage files not found in this workspace.")
+
+        with st.container(border=True):
+            st.markdown(
+                '<div class="card-title">Recent Pipeline Runs</div>'
+                '<div class="card-sub">Audit entries from <code>data/audit/pipeline_runs.jsonl</code></div>',
+                unsafe_allow_html=True,
+            )
+            if runs_df.empty:
+                st.write("No logged runs yet.")
+            else:
+                recent = runs_df.sort_values("started_at_utc", ascending=False).head(10)
+                run_rows = []
+                for _, r in recent.iterrows():
+                    wm_val = r.get("watermark_after_utc") or r.get("watermark_before_utc") or "—"
+                    failed_val = r.get("failed_step")
+                    run_rows.append(
+                        {
+                            "Started (UTC)": str(r.get("started_at_utc", ""))[:19].replace("T", " "),
+                            "Mode": str(r.get("mode", "")),
+                            "Duration (s)": round(float(r.get("duration_seconds", 0.0)), 2),
+                            "Status": str(r.get("status", "")),
+                            "Watermark": str(wm_val)[:16].replace("T", " "),
+                            "Failed Step": str(failed_val) if pd.notna(failed_val) and failed_val else "—",
+                        }
+                    )
+                st.dataframe(pd.DataFrame(run_rows), use_container_width=True, hide_index=True)
 
 
 if __name__ == "__main__":

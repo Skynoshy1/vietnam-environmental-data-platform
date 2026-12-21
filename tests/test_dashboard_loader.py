@@ -6,7 +6,26 @@ from pathlib import Path
 
 import duckdb
 
-from dashboard.data_loader import load_dashboard_data
+from dashboard.data_loader import load_dashboard_data, load_pipeline_runs
+
+
+def test_load_pipeline_runs_missing_file_returns_empty(tmp_path: Path) -> None:
+    df = load_pipeline_runs(tmp_path / "missing.jsonl")
+    assert df.empty
+
+
+def test_load_pipeline_runs_skips_malformed_lines(tmp_path: Path) -> None:
+    log_path = tmp_path / "pipeline_runs.jsonl"
+    log_path.write_text(
+        '{"run_id":"r1","mode":"execute","duration_seconds":2.5,"status":"SUCCESS"}\n'
+        'not-valid-json\n'
+        '{"run_id":"r2","mode":"execute","duration_seconds":1.2,"status":"FAILED","failed_step":"dbt_build"}\n',
+        encoding="utf-8",
+    )
+    df = load_pipeline_runs(log_path)
+    assert len(df) == 2
+    assert list(df["run_id"]) == ["r1", "r2"]
+    assert list(df["status"]) == ["SUCCESS", "FAILED"]
 
 
 def test_load_dashboard_data_missing_db_returns_clear_error(tmp_path: Path) -> None:
