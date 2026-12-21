@@ -1,0 +1,7 @@
+env_platform:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: data/gold/env_platform.duckdb
+      threads: 2

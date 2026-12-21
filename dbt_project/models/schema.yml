@@ -1,0 +1,74 @@
+version: 2
+
+models:
+  - name: stg_weather_hourly
+    description: Typed hourly Open-Meteo weather records from Silver Parquet with distinct req/grid/osm coordinates and separate requested vs provider-confirmed model fields.
+    columns:
+      - name: location_id
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['LOC-001', 'LOC-002', 'LOC-003']
+      - name: timestamp_utc
+        tests:
+          - not_null
+      - name: dq011_status
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['PASS', 'WARN', 'FAIL']
+
+  - name: stg_locations
+    description: City-level coordinate registry keeping requested point, Open-Meteo returned grid node, and OSM place=city node distinct.
+    columns:
+      - name: location_id
+        tests:
+          - not_null
+          - unique
+      - name: dq011_status
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['PASS', 'WARN', 'FAIL']
+
+  - name: stg_osm_city_features
+    description: Static OSM city node metadata and nearby tagged node counts (amenity, highway, natural) within 5 km and 10 km of each Open-Meteo grid point.
+    columns:
+      - name: location_id
+        tests:
+          - not_null
+          - unique
+      - name: osm_node_id
+        tests:
+          - not_null
+          - unique
+
+  - name: mart_city_weather_daily
+    description: Incremental daily weather aggregations using delete+insert strategy with a configurable lookback window (default 2 days / 48h).
+    columns:
+      - name: location_id
+        tests:
+          - not_null
+      - name: weather_date
+        tests:
+          - not_null
+      - name: hourly_record_count
+        tests:
+          - not_null
+
+  - name: mart_city_environment_summary
+    description: Joined city-level summary combining period weather aggregations with static OSM urban/environmental context.
+    columns:
+      - name: location_id
+        tests:
+          - not_null
+          - unique
+      - name: nearby_nodes_5km
+        tests:
+          - not_null
+      - name: nearby_nodes_10km
+        tests:
+          - not_null
