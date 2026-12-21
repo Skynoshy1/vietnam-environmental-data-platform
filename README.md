@@ -206,15 +206,31 @@ The Project Baseline defines the official project objectives, requirements, scop
 
 All implementation activities should align with the approved project baseline.
 
-## 14. Current Project Status
+## 14. Current Project Status & Verified Results (Portfolio Overview)
 
-**Phase:** Sprint 0 — Project Planning & Data Discovery
+**Phase:** Sprint 0 — **Done** (local non-commercial MVP scope, `$0` cloud spend)
+**Next Phase:** Sprint 1 — Pipeline & Analytics Layer (DuckDB Silver/Gold Parquet transformations)
 
-**Current Task:** DE-001 — Project Initialization
+### Tech Stack (MVP Verified)
+- **Language & Testing:** Python, `pytest` (`124 passed`)
+- **Data Engine:** DuckDB + `spatial` (`ST_ReadOSM()`)
+- **Governance:** Immutable raw JSON/PBF snapshots, SHA-256 manifests, `ACTIVE` pointers, `DQ-011` spatial drift gates
 
-The project is currently in its initialization stage. Data source documentation has been reviewed, but technical connectivity, sample extraction, data profiling, and integration testing are still pending.
+### Verified Metrics (`DE-003` – `DE-007`)
+- **Weather (`SRC-001` Open-Meteo):** 3 Vietnam cities (`LOC-001` Hanoi, `LOC-002` Da Nang, `LOC-003` HCMC), `2025-01-01` to `2025-01-30` — **2,160 / 2,160** hourly records, **0 gaps, 0 duplicates, 0 nulls, 0 range anomalies** across 8 variables (`provider_confirmed_model: null`, `era5` requested).
+- **Geospatial (`SRC-002` Geofabrik Vietnam OSM PBF):** `335,960,322` bytes (~`320.4 MB`), **51,935,894** elements (`47.1M` nodes, `4.8M` ways, `28.2K` relations) profiled and spatially joined in **7.39s** locally (`1 / 1,430` city/town nodes missing a name).
+- **Spatial Join & `DQ-011` Gate:** All three coordinate sets preserved distinctly (no snapping):
+  - `LOC-001` Hanoi: Req ↔ Grid `11.27 km` (`WARN`), Req ↔ OSM `0.02 km`
+  - `LOC-002` Da Nang: Req ↔ Grid `7.92 km` (`PASS`), Req ↔ OSM `2.81 km`
+  - `LOC-003` HCMC: Req ↔ Grid `15.45 km` (`WARN`), Req ↔ OSM `10.97 km`, Grid ↔ OSM `4.50 km`
 
-No production data pipelines have been implemented yet.
+### Key Documents
+- [Sprint 0 Closeout (`DE-006`/`008`/`009`/`010`)](docs/sprint-0-closeout.md)
+- [DE-005 Data Profiling](docs/de-005-profiling.md)
+- [DE-007 Spatial & Temporal Join Proof](docs/de-007-integration-proof.md)
+- [DE-004 Geofabrik Validation](docs/de-004-validation.md)
+
+`SRC-001` (CC BY 4.0) and `SRC-002` (ODbL 1.0) remain **Conditional** pending separate release-time review before any public redistribution of combined derivatives.
 
 ## 15. Future Development
 
