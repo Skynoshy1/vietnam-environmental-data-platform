@@ -383,6 +383,8 @@ A task is considered Done only when:
 | `DE-012` | `dbt-duckdb` staging & incremental marts (`dbt_project/`, `delete+insert`, `schema.yml` tests) | Done |
 | `DE-013` | GitHub Actions CI & scheduled `--dry-run` workflow template (`.github/workflows/`) | Done |
 | `DE-014` | Sprint 1 architecture ADR & README refresh (`docs/sprint-1-architecture.md`, `README.md`) | Done |
+| `DE-015` | Read-only Streamlit monitoring dashboard (`dashboard/data_loader.py`, `dashboard/app.py`, `tests/test_dashboard_loader.py`) | Done |
+| `DE-016` | Single-command local pipeline orchestrator & JSONL run log (`scripts/run_pipeline.py`, `tests/test_run_pipeline.py`) | Done |
 
 ---
 

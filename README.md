@@ -230,6 +230,26 @@ flowchart LR
 - **Sprint 1 local executions:** Silver Parquet written under `data/silver/` (gitignored) with `48h` lookback watermark helper; `dbt-duckdb` builds `mart_city_weather_daily` (`delete+insert`) and `mart_city_environment_summary` under `data/gold/env_platform.duckdb`.
 - **Dry-run & CI templates:** `.github/workflows/ci.yml` runs offline syntax/tests/diff checks; `.github/workflows/scheduled-incremental.yml` runs strictly offline dry-run verification (no live API calls or secrets).
 
+### Run the Dashboard (Local Read-Only MVP)
+```bash
+pip install -r requirements-dashboard.txt
+streamlit run dashboard/app.py
+```
+Reads `data/gold/env_platform.duckdb` in `read_only=True` mode (override with `ENV_PLATFORM_DB_PATH`).
+
+### Automated Local Pipeline (`DE-016`)
+```bash
+# Safe dry-run plan (default, zero writes / zero API calls)
+python scripts/run_pipeline.py --dry-run
+
+# Local execute (builds Silver Parquet + Gold dbt + appends data/audit/pipeline_runs.jsonl)
+python scripts/run_pipeline.py --execute
+```
+Windows Task Scheduler example (weekly local run; live scheduled fetches stay local so `data/` and `Conditional` sources are never pushed to GitHub):
+```powershell
+schtasks /Create /SC WEEKLY /D MON /ST 08:00 /TN "VietnamEnvPipeline" /TR "python C:\path\to\repo\scripts\run_pipeline.py --execute"
+```
+
 ### Key Documents
 - [Sprint 1 Architecture & ADR](docs/sprint-1-architecture.md)
 - [Sprint 0 Closeout (`DE-006`/`008`/`009`/`010`)](docs/sprint-0-closeout.md)
